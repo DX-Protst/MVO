@@ -1,0 +1,2 @@
+﻿commit=b8120d26abb98dd435d8fdc47f780e44475b357b
+source=https://github.com/nextlevelbuilder/ui-ux-pro-max-skill

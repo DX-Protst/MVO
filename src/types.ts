@@ -1,0 +1,121 @@
+export type TimeSource = "embedded" | "file_created" | "file_modified" | "unknown";
+export type AssetStatus = "ready" | "missing" | "invalid";
+export type TagMode = "any" | "all";
+export type ViewMode = "grid" | "list";
+export type ThemeMode = "system" | "light" | "dark";
+export type MediaType = "video" | "photo" | "audio";
+export type MediaTypeFilter = "all" | MediaType;
+export type Locale = "zh-CN" | "en-US";
+
+export interface WorkspaceInfo {
+  id: string;
+  name: string;
+  path: string;
+  createdAtMs: number;
+  lastScannedAtMs: number | null;
+}
+
+export interface TagGroup {
+  id: string;
+  name: string;
+  color: string;
+  createdAtMs: number;
+}
+
+export interface Tag {
+  id: string;
+  groupId: string | null;
+  name: string;
+  color: string;
+  createdAtMs: number;
+}
+
+export interface Asset {
+  id: string;
+  relativePath: string;
+  name: string;
+  folder: string;
+  fileSize: number;
+  captureTimeMs: number | null;
+  captureTimeRaw: string | null;
+  timeSource: TimeSource;
+  timezoneInferred: boolean;
+  timeOffsetMinutes: number | null;
+  durationMs: number | null;
+  width: number | null;
+  height: number | null;
+  videoCodec: string | null;
+  mediaType: MediaType;
+  isFavorite: boolean;
+  status: AssetStatus;
+  error: string | null;
+  thumbnailAvailable: boolean;
+  tagIds: string[];
+  laneIndex: number | null;
+  updatedAtMs: number;
+}
+
+export interface WorkspaceSnapshot {
+  workspace: WorkspaceInfo;
+  assets: Asset[];
+  tagGroups: TagGroup[];
+  tags: Tag[];
+  laneCount: number;
+}
+
+export interface RecentProject {
+  workspaceId: string;
+  name: string;
+  path: string;
+  lastOpenedAtMs: number;
+  assetCount: number;
+  available: boolean;
+}
+
+export interface ScanProgress {
+  workspaceId: string;
+  phase: "walking" | "scanning" | "complete";
+  processed: number;
+  total: number;
+  currentName: string | null;
+}
+
+export interface WorkspaceChangedEvent {
+  workspaceId: string;
+}
+
+export interface TagGroupInput {
+  name: string;
+  color: string;
+}
+
+export interface UpdateTagGroupInput extends TagGroupInput {
+  id: string;
+}
+
+export interface TagInput {
+  name: string;
+  color: string;
+  groupId: string | null;
+}
+
+export interface UpdateTagInput extends TagInput {
+  id: string;
+}
+
+export interface UpdateAssetTagsInput {
+  assetIds: string[];
+  addTagIds: string[];
+  removeTagIds: string[];
+}
+
+export interface AssetFilters {
+  query: string;
+  selectedTagIds: string[];
+  tagMode: TagMode;
+  untaggedOnly: boolean;
+  favoriteOnly: boolean;
+  mediaType: MediaTypeFilter;
+}
+
+export type SortDirection = "asc" | "desc";

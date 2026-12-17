@@ -1,0 +1,32 @@
+[package]
+name = "jingxu"
+version = "0.2.0"
+description = "MVO — Multiple Video Organizer"
+authors = ["MVO contributors"]
+edition = "2021"
+
+[lib]
+name = "jingxu_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-shell = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.44", features = ["bundled"] }
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+notify = "6.1"
+walkdir = "2"
+blake3 = "1"
+base64 = "0.22"
+open = "5"
+thiserror = "2"
+dunce = "1"
+kamadak-exif = "0.6.2"
+clipboard-rs = { version = "0.3.6", default-features = false }
