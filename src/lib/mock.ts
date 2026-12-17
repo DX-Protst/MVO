@@ -95,7 +95,9 @@ function mediaTypeForName(name: string): Asset["mediaType"] {
 
 function laneEnd(asset: Asset): number {
   const start = asset.captureTimeMs as number;
-  return start + (asset.mediaType === "photo" ? 0 : (asset.durationMs ?? 0));
+  // Photos stay point markers, but reserve a one-minute visual guard so nearby
+  // photos occupy separate lanes rather than overlapping at the same pixel.
+  return start + (asset.mediaType === "photo" ? 60_000 : (asset.durationMs ?? 0));
 }
 
 function assignLanes(assets: Asset[]): { laneCount: number; lanes: Map<string, number> } {
@@ -486,6 +488,21 @@ export const mockApi = {
     if (count === 0) throw new Error("没有可以复制的素材。");
     mockCopiedIds = copied;
     return count;
+  },
+  async resolveAssetPaths(ids: string[]): Promise<string[]> {
+    const project = requireActive();
+    if (ids.length === 0) throw new Error("请先选择要拖出的素材。");
+    const paths: string[] = [];
+    for (const id of [...new Set(ids)]) {
+      const asset = project.assets.find((item) => item.id === id);
+      if (!asset) continue;
+      if (asset.status === "missing") {
+        throw new Error(`素材当前不可用：${asset.name}`);
+      }
+      paths.push(`${project.info.path}/${asset.relativePath}`);
+    }
+    if (paths.length === 0) throw new Error("没有可以拖出的素材。");
+    return paths;
   },
   async openAsset(id: string): Promise<void> {
     const project = requireActive();

@@ -6,8 +6,8 @@
 
 | 检查 | 命令 | 结果 |
 | --- | --- | --- |
-| Rust 单元与集成测试 | `cargo test --manifest-path src-tauri/Cargo.toml` | 33 个测试通过 |
-| 前端单元测试 | `pnpm test` | 4 个测试文件、30 个测试通过 |
+| Rust 单元与集成测试 | `cargo test --manifest-path src-tauri/Cargo.toml` | 34 个测试通过 |
+| 前端单元测试 | `pnpm test` | 5 个测试文件、34 个测试通过 |
 | TypeScript 类型检查 | `pnpm exec tsc --noEmit` | 通过 |
 | 前端生产构建 | `pnpm build` | 通过 |
 | Windows 发布构建 | `pnpm tauri build --bundles nsis` | 生成 NSIS 安装包；见下方“发布产物” |
@@ -84,6 +84,20 @@ Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格�
 - 打开设置后切到 English：对话框标题变为 `Settings`，语言属性变为 `en-US`，工作区按钮文本变为 `Open folder`；切回简体中文后恢复。浏览器演示数据回归脚本覆盖 31 个素材（24 视频、4 照片、3 音频）、5 个初始收藏、类型与收藏筛选、排列下拉菜单（页面中不再存在原生 `<select>`）、照片悬停、Ctrl 点击与 Ctrl 拖框多选（示例中拖选 10 项）、批量复制、重命名和语言切换，控制台无错误。
 - 0.2.0 安装包静默安装成功，安装后产品/文件版本为 `0.2.0`，首页标题为 `MVO · Multiple Video Organizer`，页脚显示 `MVO 0.2.0 · Multiple Video Organizer`，控制台无错误，随后卸载成功。Windows 文件列表使用 `clipboard-rs` 写入 `CF_HDROP`；Linux/macOS 分支未在真机验证。
 
+### 0.2.1 照片分轨、布局、标签组织与语言补全验证
+
+使用最终 0.2.1 Windows release 构建、真实 WebView2 和真实媒体文件验证：
+
+- 新建空工作区后放入 12 秒视频（本地 16:00:00）、三张 EXIF 时间为 16:00:05 / 16:00:06 / 16:00:07 的 JPEG，以及 16:01:00 开始的 8 秒 M4A。扫描后三张照片的 `laneIndex` 分别为 1、2、3，互不相同且都不与视频同轨，`laneCount = 4`；三个 28×28 的照片标记包围盒两两不相交。`src-tauri/src/timeline.rs` 把手写照片的 60 秒碰撞窗口常量 `PHOTO_LANE_WINDOW_MS` 纳入贪心分轨并加了同刻/相邻照片测试。
+- 详细列表的实际 WebView2 布局（存在经典滚动条）：表头与行内容的 x 坐标一致（素材 296、拍摄时间 654、时长 798、标签 870）。修复前真实 WebView 里内容列比表头窄 6px（原因：表头不处在滚动容器内，没有扣除滚动条宽度）；现在素材浏览器会测量 `offsetWidth - clientWidth` 并补到表头右侧，真正缩放到 1024 后仍整列对齐。照片在列表与详情中的时长显示为 `-`，视频/音频仍显示真实时长。
+- 1024×720 下打开抽屉并选中标签后，紧凑的媒体类型筛选、“匹配”分段条和标签滚动区不再把标签挤出视口：`.sidebar-scroll` 仍有 127px 高，首行标签完整落在可见区域；1440×920 下为 251px。标题栏和滑块没有横向溢出。
+- 标签组标题按钮可折叠/展开（`aria-expanded` 正确切换，折叠时该组标签行数为 0，重新展开后恢复），折叠状态持久化到 localStorage；无标签内容时不渲染空容器。
+- 用真实鼠标拖动把标签“航拍”从“画面”拖到“场景”，`groupId` 从 `g-visual` 变为 `g-place` 且界面标签行移动到目标组；再通过编辑对话框把所属标签组改回“画面”。对话框没有任何原生 `<select>`，所属标签组下拉使用与主题一致的 `menu-content` 菜单、组色点和选中勾。
+- 选中两张素材后触发卡片 `dragstart`，`dataTransfer` 携带两张素材的 ID；浏览器 mock 路径解析得到两条绝对路径。最终原生 release 的 `resolve_asset_paths` 返回两条真实绝对路径（测试区文件），供 `tauri-plugin-drag` 作为系统文件列表拖出。drag 图标以内联 PNG data URL 提供；插件权限为 `drag:default`。实际跨应用拖入目标剪辑软件（Premiere/DaVinci 等）仍属于需由目标应用完成的系统级手动验证，本次未自动操作外部编辑器。
+- 英文覆盖回归在 12 个主要界面状态（首页、首页无最近项目、新建项目、概览、单个照片详情、多选详情、标签选择器、新建/编辑标签、标签组下拉、标签组表单、详细列表、空筛选、收藏提示、空工作区、扫描中路由等）收集所有 UI 文本节点和可访问属性，并剔除文件名、标签名、组名等用户数据后：未翻译 UI 文案/属性为 0。此前遗漏的首页右侧演示标签、详情与多选说明、标签编辑的“所属标签组/标签颜色”、扫描状态、标签拖拽与折叠、列表/菜单的无障碍标签均已补上。`src/lib/i18n.test.ts` 增加 4 项文本转换测试。
+- 浏览器 `feature-check.mjs`、`layout-check.mjs`、`interaction-check.mjs`、`responsive-check.mjs`、`visual-check.mjs` 全部通过，控制台无错误；axe 仅余已记录的极小时间轴片段目标尺寸例外（12 个节点）。
+- 0.2.1 安装包静默安装成功，安装后的产品/文件版本为 0.2.1，首页标题为 `MVO · Multiple Video Organizer`，页脚显示 `MVO 0.2.1 · Multiple Video Organizer`，控制台无错误，卸载成功。
+
 ### 开发过程修复的实际问题
 
 - 初次实现后，浏览器 HMR/重载会让前端状态回到首页但 Rust 侧仍保持工作区；`bootstrap` 现在会调用 `current_snapshot` 恢复当前工作区，重启应用时仍照常显示首页和最近项目。
@@ -97,7 +111,7 @@ Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格�
 
 ## 可访问性与界面检查
 
-- 使用 `scripts/visual-check.mjs`、`interaction-check.mjs`、`responsive-check.mjs`、`feature-check.mjs` 在 Chromium 中检查首页、工作区（网格、列表、多选、筛选、搜索、深色、1024px）以及照片/音频、收藏、重命名、复制、下拉菜单、照片悬停、Ctrl 多选和中英文切换。
+- 使用 `scripts/visual-check.mjs`、`interaction-check.mjs`、`responsive-check.mjs`、`feature-check.mjs`、`layout-check.mjs` 在 Chromium 中检查首页、工作区（网格、列表、多选、筛选、搜索、深色、1024px）以及照片/音频、收藏、重命名、复制、下拉菜单、照片悬停、Ctrl 多选、标签折叠/拖拽、列表对齐、素材拖出载荷和中英文切换。
 - `scripts/accessibility-check.mjs` 使用 axe-core 4.14.1 对 6 个界面状态检查 WCAG A/AA：除时间轴极小片段的目标尺寸规则外无违规。该规则适用 WCAG 2.5.8 的 Equivalent 例外，资源管理器提供完整的列表等价操作；详见 `docs/UI_DECISIONS.md`。
 - 真实 Tauri WebView2 的浏览器控制台和页面错误监听在主要流程中均为空。
 - 未自动启动系统默认播放器，以免在桌面上打开额外窗口；`open_asset` 使用跨平台的系统 shell-open 调用，并在缺失/无法识别时由后端返回错误。macOS 的 `open -R` 在文件管理器中定位的实现需要在 Mac 上做一次人工冒烟测试。
@@ -106,15 +120,16 @@ Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格�
 
 Windows 安装包构建后位于：
 
-`release/MVO_0.2.0_x64-setup.exe`
+`release/MVO_0.2.1_x64-setup.exe`
 
-同一文件位于 `src-tauri/target/release/bundle/nsis/MVO_0.2.0_x64-setup.exe`；`release/SHA256SUMS.txt` 记录了 SHA-256。最终安装包 SHA-256：`83362581BEF9763D3B9E2CA0988815CA1A6E4C29D92C15082E931E56CB6035B2`。
+同一文件位于 `src-tauri/target/release/bundle/nsis/MVO_0.2.1_x64-setup.exe`；`release/SHA256SUMS.txt` 记录了 SHA-256。最终安装包 SHA-256：`D2EE221ACB80891340C290BF578305324B82C2064499D70044CEE9ACB6660AE4`。
 
-安装包包含应用可执行文件、FFmpeg/FFprobe 侧载工具、图标和许可资源。安装包体积约 87 MiB；运行时体积主要来自 FFmpeg/FFprobe，应用本身的逻辑和界面包不包含浏览器运行时（使用系统 WebView）。最终发布构建日志显示 NSIS 压缩后的安装包为 87.23 MiB。
+安装包包含应用可执行文件、FFmpeg/FFprobe 侧载工具、图标和许可资源。安装包体积约 87 MiB；运行时体积主要来自 FFmpeg/FFprobe，应用本身的逻辑和界面包不包含浏览器运行时（使用系统 WebView）。最终发布构建日志显示 NSIS 压缩后的安装包为 87.26 MiB。
 
 ## 尚未验证 / 平台边界
 
 - 未在 macOS 真机或 macOS CI 上编译、签名、公证或运行；与之相关的配置、纯 Rust 逻辑、前端和平台分支已准备，需要在 Mac 环境执行 `pnpm tauri build --bundles dmg` 并做一次真实文件/播放器冒烟测试。
 - 未在真实手机、相机或物理移动硬盘上测试设备连接；工作区逻辑只操作普通文件夹，支持可移动磁盘上常见的 SQLite 删除日志模式。
+- 原生素材拖出使用 `drag-rs` 的 Windows 文件列表拖拽路径；只验证了选择载荷解析和插件构建，没有自动把文件拖进 Premiere、DaVinci 等外部编辑器做人工验收。
 - 外部系统播放器实际拉起的 UI 冒烟测试未自动执行（实现路径为标准系统文件打开）。
 - 首版不支持手动修改拍摄时间、手动拖轨、内置视频播放、剪辑和自动内容识别，均为明确的范围排除。

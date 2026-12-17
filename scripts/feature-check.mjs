@@ -101,13 +101,10 @@ expect(await page.locator(".timeline-photo-marker[aria-pressed=true]").count()).
 const copyButton = page.getByRole("button", { name: /复制 \d+ 个素材/ });
 await expect(copyButton).toBeVisible();
 await copyButton.click();
-await expect(page.locator(".toast").filter({ hasText: "已复制" })).toBeVisible();
-const copied = await page.evaluate(async () => {
-  const mod = await import("/src/lib/mock.ts");
-  return mod.mockCopiedIds;
-});
-expect(copied.length).toBe(selectedAfterMarquee.length);
-console.log("copy", copied.length);
+const copyToast = page.locator(".toast").filter({ hasText: "已复制" });
+await expect(copyToast).toBeVisible();
+await expect(copyToast).toContainText(`已复制 ${selectedAfterMarquee.length} 个素材`);
+console.log("copy", selectedAfterMarquee.length);
 
 // Rename the photo from the inspector.
 await page.getByRole("button", { name: "取消选择", exact: true }).click();

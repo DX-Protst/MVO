@@ -450,6 +450,47 @@ fn copy_assets_to_clipboard(
     Ok(count)
 }
 
+#[tauri::command]
+fn resolve_asset_paths(state: State<'_, AppState>, ids: Vec<String>) -> Result<Vec<String>, String> {
+    if ids.is_empty() {
+        return Err("请先选择要拖出的素材。".to_string());
+    }
+    let inner = state
+        .inner
+        .lock()
+        .map_err(|_| "内部状态锁定失败。".to_string())?;
+    let session = inner.as_ref().ok_or_else(no_workspace)?;
+    let mut seen = HashSet::new();
+    let mut files = Vec::new();
+    let mut missing = Vec::new();
+    for id in ids {
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        let Some(asset) = db::get_asset(&session.conn, &id).map_err(to_error)? else {
+            continue;
+        };
+        let path = session
+            .path
+            .join(asset.rel_path.split('/').collect::<PathBuf>());
+        if path.is_file() {
+            files.push(path.to_string_lossy().to_string());
+        } else {
+            missing.push(asset.rel_path);
+        }
+    }
+    if !missing.is_empty() {
+        return Err(format!(
+            "以下素材当前不可用，无法拖出：{}",
+            missing.join("、")
+        ));
+    }
+    if files.is_empty() {
+        return Err("没有可以拖出的素材。".to_string());
+    }
+    Ok(files)
+}
+
 fn asset_path(state: &AppState, asset_id: &str) -> Result<PathBuf, String> {
     let inner = state
         .inner
@@ -586,6 +627,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_drag::init())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             list_recent_projects,
@@ -605,6 +647,7 @@ pub fn run() {
             set_asset_favorite,
             rename_asset,
             copy_assets_to_clipboard,
+            resolve_asset_paths,
             open_asset,
             reveal_asset,
             open_workspace_folder,

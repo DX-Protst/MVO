@@ -33,6 +33,7 @@ export interface JingxuApi {
   setAssetFavorite(id: string, favorite: boolean): Promise<WorkspaceSnapshot>;
   renameAsset(id: string, newFileName: string): Promise<WorkspaceSnapshot>;
   copyAssetsToClipboard(ids: string[]): Promise<number>;
+  resolveAssetPaths(ids: string[]): Promise<string[]>;
   openAsset(id: string): Promise<void>;
   revealAsset(id: string): Promise<void>;
   openWorkspaceFolder(): Promise<void>;
@@ -65,6 +66,7 @@ const tauriApi: JingxuApi = {
   setAssetFavorite: (id, favorite) => invoke("set_asset_favorite", { id, favorite }),
   renameAsset: (id, newFileName) => invoke("rename_asset", { id, newFileName }),
   copyAssetsToClipboard: (ids) => invoke("copy_assets_to_clipboard", { ids }),
+  resolveAssetPaths: (ids) => invoke("resolve_asset_paths", { ids }),
   openAsset: (id) => invoke("open_asset", { id }),
   revealAsset: (id) => invoke("reveal_asset", { id }),
   openWorkspaceFolder: () => invoke("open_workspace_folder"),

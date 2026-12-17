@@ -1,5 +1,12 @@
 use std::collections::HashMap;
 
+/// Photos have no intrinsic duration, but a point marker still occupies visual
+/// space. Treat a photo as occupying this short window for lane packing so that
+/// photos taken at the same moment or within the same minute never stack on one
+/// another. The timeline still renders them as point markers; this window is
+/// only a collision guard.
+pub const PHOTO_LANE_WINDOW_MS: i64 = 60_000;
+
 /// A video clip ready to be placed on the automatic timeline.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LaneInput {
@@ -12,10 +19,10 @@ pub struct LaneInput {
 ///
 /// Clips are processed by start time, then longest first, then stable id. A
 /// lane can be reused only when the previous clip ends at or before the next
-/// start. A photo is a zero-length point event: it can share a lane with
-/// another photo at the same instant, but not with a video/audio interval that
-/// starts then or still covers that instant. Longest-first at equal starts
-/// makes that rule work without special cases. The greedy first-fit approach is
+/// start. Photos are packed with a one-minute visual guard window (see
+/// `PHOTO_LANE_WINDOW_MS`), so nearby photos and overlapping video/audio
+/// intervals are placed on separate lanes. Longest-first at equal starts makes
+/// that rule work without special cases. The greedy first-fit approach is
 /// optimal for interval graphs: it uses the minimum possible number of lanes.
 pub fn assign_lanes(inputs: &[LaneInput]) -> (HashMap<String, usize>, usize) {
     let mut sorted: Vec<&LaneInput> = inputs.iter().collect();
@@ -130,16 +137,32 @@ mod tests {
     }
 
     #[test]
-    fn photos_at_the_same_instant_share_the_lowest_free_lane() {
-        let (lanes, count) = assign_lanes(&[clip("photo-a", 500, 500), clip("photo-b", 500, 500)]);
-        assert_eq!(count, 1);
-        assert_eq!(lanes["photo-a"], lanes["photo-b"]);
+    fn nearby_photos_use_different_lanes() {
+        let (lanes, count) = assign_lanes(&[
+            clip("photo-a", 500, 500 + PHOTO_LANE_WINDOW_MS),
+            clip("photo-b", 500, 500 + PHOTO_LANE_WINDOW_MS),
+        ]);
+        assert_eq!(count, 2);
+        assert_ne!(lanes["photo-a"], lanes["photo-b"]);
     }
 
     #[test]
     fn a_photo_at_video_start_does_not_share_the_video_lane() {
-        let (lanes, count) = assign_lanes(&[clip("video", 500, 2_500), clip("photo", 500, 500)]);
+        let (lanes, count) = assign_lanes(&[
+            clip("video", 500, 2_500),
+            clip("photo", 500, 500 + PHOTO_LANE_WINDOW_MS),
+        ]);
         assert_eq!(count, 2);
         assert_ne!(lanes["video"], lanes["photo"]);
+    }
+
+    #[test]
+    fn photos_more_than_one_minute_apart_can_reuse_a_lane() {
+        let (lanes, count) = assign_lanes(&[
+            clip("photo-a", 500, 500 + PHOTO_LANE_WINDOW_MS),
+            clip("photo-b", 500 + PHOTO_LANE_WINDOW_MS, 500 + 2 * PHOTO_LANE_WINDOW_MS),
+        ]);
+        assert_eq!(count, 1);
+        assert_eq!(lanes["photo-a"], lanes["photo-b"]);
     }
 }

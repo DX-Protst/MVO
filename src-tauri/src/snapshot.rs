@@ -5,7 +5,7 @@ use rusqlite::Connection;
 use crate::db::{asset_tag_map, list_assets, list_tag_groups, list_tags};
 use crate::error::AppResult;
 use crate::models::{AssetDto, WorkspaceInfo, WorkspaceSnapshot};
-use crate::timeline::{assign_lanes, LaneInput};
+use crate::timeline::{assign_lanes, LaneInput, PHOTO_LANE_WINDOW_MS};
 
 pub fn thumbnail_path(workspace: &Path, asset_id: &str) -> std::path::PathBuf {
     workspace
@@ -33,13 +33,13 @@ pub fn build_snapshot(
             }
             let start = asset.capture_time_ms?;
             if asset.media_type == "photo" {
-                // A photo is a point event. Zero length lets photos captured at
-                // the same instant share the lowest free lane while still
-                // conflicting with any running video/audio interval.
+                // Photos stay point markers visually, but reserve a short
+                // collision window so burst/nearby photos spread across lanes
+                // instead of piling up on top of each other.
                 return Some(LaneInput {
                     id: asset.id.clone(),
                     start_ms: start,
-                    end_ms: start,
+                    end_ms: start.saturating_add(PHOTO_LANE_WINDOW_MS),
                 });
             }
             let duration = asset.duration_ms?;

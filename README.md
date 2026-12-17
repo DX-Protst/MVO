@@ -4,11 +4,22 @@ MVO（Multiple Video Organizer）是一个本地优先、轻量化的桌面视�
 
 **技术栈：** Tauri 2 · Rust · React 19 · TypeScript · SQLite  
 **目标平台：** Windows 10/11 x64、macOS 12+（Intel / Apple Silicon）  
-**当前版本：** 0.2.0
+**当前版本：** 0.2.1
 
 ![MVO 工作区](docs/screenshots/workspace-1440.png)
 
 > 截图使用软件内置的浏览器演示数据，便于在不开 Tauri 的情况下检查界面；真实应用直接读取工作区里的视频文件。
+
+## 0.2.1 更新
+
+- 同一分钟内的多张照片现在会占用不同轨道，不再因缺少持续时长而叠在同一位置；照片仍以具体时间点的标记显示。
+- 修复资源管理器详细列表的列宽错位：素材、拍摄时间、时长、标签、收藏与表头逐列对齐；照片的时长显示为 `-`。
+- 标签筛选区改为紧凑布局和小型媒体类型分段按钮，选中标签后标签列表仍有足够可视高度，不再被“任一标签 / 全部标签”挤出可见区域。
+- 标签组可展开或收起，收起时只显示组名；折叠状态会保存在本机。
+- 可以把标签拖到其他标签组或“未分组”来修改所属分组。标签编辑对话框的“所属标签组”也改成了统一尺寸的主题化下拉菜单，不再是原生 `<select>`。
+- 选中素材后，可以直接从素材卡片或列表行按住鼠标左键拖出，文件会以原生文件列表交给系统拖放目标（Windows 上可拖入支持的剪辑软件）。
+- 补全英文界面：首页右侧演示标签、素材详情、多选 Inspector、标签选择器、标签/标签组对话框、扫描与空状态、工具栏、菜单、提示及无障碍名称均已覆盖。
+- 重新构建并验证 Windows 安装包。
 
 ## 0.2.0 更新
 
@@ -58,7 +69,7 @@ MVO（Multiple Video Organizer）是一个本地优先、轻量化的桌面视�
 
 Windows 安装包在发布目录中：
 
-`release/MVO_0.2.0_x64-setup.exe`
+`release/MVO_0.2.1_x64-setup.exe`
 
 同一安装包也位于 Tauri 默认输出目录 `src-tauri/target/release/bundle/nsis/`。`release/SHA256SUMS.txt` 提供 SHA-256 校验值。
 
@@ -113,7 +124,7 @@ React 前端使用 [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro
 
 该技能仅作为开发期工具，不进入桌面安装包，不增加运行时依赖。
 
-更多界面： [首页](docs/screenshots/home-1440.png) · [选中素材和标签](docs/screenshots/workspace-selected-1440.png) · [照片悬停预览](docs/screenshots/workspace-photo-hover-1440.png) · [Ctrl 拖框多选](docs/screenshots/workspace-marquee-1440.png) · [排序下拉菜单](docs/screenshots/workspace-sort-menu-1440.png) · [设置与英文界面](docs/screenshots/settings-english-1440.png) · [放大后的时间刻度](docs/screenshots/workspace-zoomed-1440.png) · [详细列表](docs/screenshots/workspace-list-1440.png) · [深色主题](docs/screenshots/workspace-dark-1440.png) · [1024px 详情抽屉](docs/screenshots/workspace-1024-detail.png)
+更多界面： [首页](docs/screenshots/home-1440.png) · [选中素材和标签](docs/screenshots/workspace-selected-1440.png) · [照片悬停预览](docs/screenshots/workspace-photo-hover-1440.png) · [Ctrl 拖框多选](docs/screenshots/workspace-marquee-1440.png) · [排序下拉菜单](docs/screenshots/workspace-sort-menu-1440.png) · [设置与英文界面](docs/screenshots/settings-english-1440.png) · [英文工作区](docs/screenshots/workspace-english-1440.png) · [放大后的时间刻度](docs/screenshots/workspace-zoomed-1440.png) · [对齐后的详细列表](docs/screenshots/workspace-list-aligned-1440.png) · [分组下拉菜单](docs/screenshots/tag-group-menu-1440.png) · [1024px 标签筛选](docs/screenshots/sidebar-tag-selected-1024.png) · [同刻照片分轨（真实应用）](docs/screenshots/photo-lanes-native.png) · [深色主题](docs/screenshots/workspace-dark-1440.png) · [1024px 详情抽屉](docs/screenshots/workspace-1024-detail.png)
 
 ## 从源码构建
 

@@ -4089,7 +4089,7 @@ a {
 }
 
 .asset-list-main {
-  grid-column: 2;
+  grid-column: 2 / 6;
 }
 
 .asset-list-favorite {
@@ -4458,6 +4458,235 @@ a {
   color: var(--text-tertiary);
   font-size: 10px;
   font-weight: 450;
+}
+
+/* MVO 0.2.1: compact sidebar, collapsible groups and drag-to-group */
+.filter-nav {
+  gap: 1px;
+  padding-bottom: 4px;
+}
+
+.filter-row {
+  min-height: 32px;
+}
+
+.filter-type-section {
+  padding-top: 2px;
+}
+
+.filter-type-heading {
+  padding: 4px 19px 2px;
+}
+
+.filter-nav-types {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 0 10px 4px;
+}
+
+.filter-row-type {
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-height: 46px;
+  padding: 3px 2px;
+  font-size: 10.5px;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.filter-row-type .filter-count {
+  margin-left: 0;
+  font-size: 10px;
+  line-height: 1.1;
+}
+
+.tag-mode {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 16px 6px;
+  padding: 4px 6px;
+}
+
+.tag-mode-label {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+
+.tag-mode .segmented {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tag-mode .segmented button {
+  min-height: 24px;
+  font-size: 10.5px;
+}
+
+.tag-group {
+  border-radius: 8px;
+}
+
+.tag-group-heading {
+  gap: 4px;
+  padding: 0 3px 3px 4px;
+}
+
+.tag-group-toggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  text-align: left;
+}
+
+.tag-group-toggle:hover {
+  background: var(--surface-2);
+}
+
+.tag-group-toggle > svg {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+}
+
+.tag-group-toggle h3 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-group-toggle .tag-group-count {
+  margin-left: 2px;
+}
+
+.sidebar-pane.is-tag-dragging .tag-group {
+  outline: 1px dashed var(--border-strong);
+  outline-offset: 2px;
+}
+
+.sidebar-pane.is-tag-dragging .tag-group.is-drop-target,
+.tag-group-ungrouped.is-drop-target {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  background: var(--primary-soft);
+}
+
+.tag-drop-placeholder {
+  margin: 0 4px;
+  padding: 5px 8px 7px 27px;
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+.tag-row.is-dragging {
+  opacity: 0.5;
+}
+
+.tag-row.is-dragging * {
+  cursor: grabbing !important;
+}
+
+.tag-row-grip {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  opacity: 0.55;
+}
+
+.tag-row:hover .tag-row-grip {
+  opacity: 0.95;
+}
+
+.tag-group-ungrouped .tag-group-heading {
+  padding-left: 9px;
+}
+
+/* The tag group selector in dialogs uses the same menu surface as every other
+   MVO dropdown instead of the OS-native <select> popup. */
+.select-menu-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: left;
+  transition: border-color var(--motion-fast) var(--ease),
+    box-shadow var(--motion-fast) var(--ease);
+}
+
+.select-menu-trigger:hover {
+  border-color: var(--primary);
+}
+
+.select-menu-trigger:focus-visible {
+  border-color: var(--primary);
+  outline: none;
+  box-shadow: 0 0 0 2px var(--focus-halo);
+}
+
+.select-menu-trigger > svg {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+}
+
+.select-menu-trigger .select-menu-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-menu-value.is-placeholder {
+  color: var(--text-tertiary);
+}
+
+.select-menu-option-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.selection-drag-hint {
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.asset-card-main[draggable="true"],
+.asset-list-main[draggable="true"] {
+  cursor: grab;
+}
+
+.asset-card-main[draggable="true"]:active,
+.asset-list-main[draggable="true"]:active {
+  cursor: grabbing;
+}
+
+@media (max-height: 780px) {
+  .sidebar-hint {
+    display: none;
+  }
 }
 
 @media (max-width: 1279px) {

@@ -2,7 +2,10 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   AudioLines,
   Check,
+  ChevronDown,
+  ChevronRight,
   Film,
+  GripVertical,
   Image as ImageIcon,
   Layers3,
   MoreHorizontal,
@@ -13,7 +16,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type DragEvent } from "react";
 
 import { tagCounts } from "../lib/filtering";
 import { useAppStore } from "../store";
@@ -42,6 +45,7 @@ export function TagSidebar() {
   const clearFilters = useAppStore((state) => state.clearFilters);
   const closeSidebar = useAppStore((state) => state.closeSidebar);
   const deleteTag = useAppStore((state) => state.deleteTag);
+  const updateTag = useAppStore((state) => state.updateTag);
   const deleteTagGroup = useAppStore((state) => state.deleteTagGroup);
   const [groupDialog, setGroupDialog] = useState<{ group: TagGroup | null } | null>(null);
   const [tagDialog, setTagDialog] = useState<{
@@ -50,6 +54,23 @@ export function TagSidebar() {
   } | null>(null);
   const [deleteRequest, setDeleteRequest] = useState<DeleteRequest | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [collapsedGroupIds, setCollapsedGroupIds] = useState<Set<string>>(() => {
+    if (typeof window === "undefined") return new Set();
+    try {
+      const stored = JSON.parse(
+        window.localStorage.getItem("mvo.collapsed-tag-groups") ?? "[]",
+      );
+      return new Set(
+        Array.isArray(stored)
+          ? stored.filter((value): value is string => typeof value === "string")
+          : [],
+      );
+    } catch {
+      return new Set();
+    }
+  });
+  const [draggingTagId, setDraggingTagId] = useState<string | null>(null);
+  const [dropGroupId, setDropGroupId] = useState<string | null | undefined>(undefined);
 
   const assets = snapshot?.assets ?? [];
   const counts = useMemo(() => tagCounts(assets), [assets]);
@@ -93,15 +114,83 @@ export function TagSidebar() {
     if (ok) setDeleteRequest(null);
   };
 
+  const setGroupCollapsed = (groupId: string, collapsed: boolean) => {
+    setCollapsedGroupIds((previous) => {
+      const next = new Set(previous);
+      if (collapsed) next.add(groupId);
+      else next.delete(groupId);
+      try {
+        window.localStorage.setItem(
+          "mvo.collapsed-tag-groups",
+          JSON.stringify([...next]),
+        );
+      } catch {
+        // A full or disabled localStorage must not block folding.
+      }
+      return next;
+    });
+  };
+
+  const moveTagToGroup = async (tagId: string, groupId: string | null) => {
+    const tag = snapshot.tags.find((item) => item.id === tagId);
+    if (!tag || tag.groupId === groupId) return;
+    const ok = await updateTag({
+      id: tag.id,
+      name: tag.name,
+      color: tag.color,
+      groupId,
+    });
+    if (ok && groupId) setGroupCollapsed(groupId, false);
+  };
+
+  const groupDropHandlers = (groupId: string | null) => ({
+    onDragOver: (event: DragEvent<HTMLElement>) => {
+      if (!draggingTagId) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      setDropGroupId(groupId);
+    },
+    onDragLeave: (event: DragEvent<HTMLElement>) => {
+      if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+      setDropGroupId((current) => (current === groupId ? undefined : current));
+    },
+    onDrop: (event: DragEvent<HTMLElement>) => {
+      if (!draggingTagId) return;
+      event.preventDefault();
+      const tagId =
+        event.dataTransfer.getData("application/x-mvo-tag-id") || draggingTagId;
+      setDropGroupId(undefined);
+      setDraggingTagId(null);
+      void moveTagToGroup(tagId, groupId);
+    },
+  });
+
   const renderTag = (tag: Tag) => {
     const active = filters.selectedTagIds.includes(tag.id);
     return (
-      <div className={`tag-row${active ? " is-active" : ""}`} key={tag.id}>
+      <div
+        className={`tag-row${active ? " is-active" : ""}${
+          draggingTagId === tag.id ? " is-dragging" : ""
+        }`}
+        key={tag.id}
+      >
         <button
           type="button"
           className="tag-filter-button"
           aria-pressed={active}
           aria-label={tagRowAriaLabel(tag, active, counts.get(tag.id) ?? 0)}
+          draggable
+          title="拖动标签可更改所属标签组"
+          onDragStart={(event) => {
+            setDraggingTagId(tag.id);
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData("application/x-mvo-tag-id", tag.id);
+            event.dataTransfer.setData("text/plain", tag.name);
+          }}
+          onDragEnd={() => {
+            setDraggingTagId(null);
+            setDropGroupId(undefined);
+          }}
           onClick={() => toggleTagFilter(tag.id)}
         >
           <span
@@ -112,6 +201,7 @@ export function TagSidebar() {
           <span className="tag-row-name">{tag.name}</span>
           <span className="tag-count">{counts.get(tag.id) ?? 0}</span>
           {active ? <Check size={14} className="tag-row-check" aria-hidden="true" /> : null}
+          <GripVertical size={12} className="tag-row-grip" aria-hidden="true" />
         </button>
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild>
@@ -150,7 +240,9 @@ export function TagSidebar() {
 
   return (
     <aside
-      className={`sidebar-pane${sidebarOpen ? " is-open" : ""}`}
+      className={`sidebar-pane${sidebarOpen ? " is-open" : ""}${
+        draggingTagId ? " is-tag-dragging" : ""
+      }`}
       aria-label="标签筛选"
     >
       <div className="sidebar-heading">
@@ -245,7 +337,15 @@ export function TagSidebar() {
       </div>
 
       {filters.selectedTagIds.length > 0 ? (
-        <div className="tag-mode">
+        <div
+          className="tag-mode"
+          title={
+            filters.tagMode === "all"
+              ? "只显示同时带有这些标签的素材"
+              : "显示带有其中任意一个标签的素材"
+          }
+        >
+          <span className="tag-mode-label">匹配</span>
           <div className="segmented" role="group" aria-label="多标签匹配方式">
             <button
               type="button"
@@ -264,11 +364,6 @@ export function TagSidebar() {
               全部标签
             </button>
           </div>
-          <p>
-            {filters.tagMode === "all"
-              ? "只显示同时带有这些标签的素材"
-              : "显示带有其中任意一个标签的素材"}
-          </p>
         </div>
       ) : null}
 
@@ -291,17 +386,40 @@ export function TagSidebar() {
           </div>
         ) : null}
 
-        {grouped.map(({ group, tags }) => (
-          <section className="tag-group" key={group.id} aria-label={`标签组 ${group.name}`}>
-            <div className="tag-group-heading">
-              <span
-                className="tag-group-marker"
-                style={{ backgroundColor: group.color }}
-                aria-hidden="true"
-              />
-              <h3>{group.name}</h3>
-              <span className="tag-group-count">{tags.length}</span>
-              <DropdownMenu.Root>
+        {grouped.map(({ group, tags }) => {
+          const collapsed = collapsedGroupIds.has(group.id);
+          return (
+            <section
+              className={`tag-group${collapsed ? " is-collapsed" : ""}${
+                dropGroupId === group.id ? " is-drop-target" : ""
+              }`}
+              key={group.id}
+              aria-label={`标签组 ${group.name}`}
+              {...groupDropHandlers(group.id)}
+            >
+              <div className="tag-group-heading">
+                <span
+                  className="tag-group-marker"
+                  style={{ backgroundColor: group.color }}
+                  aria-hidden="true"
+                />
+                <button
+                  type="button"
+                  className="tag-group-toggle"
+                  aria-expanded={!collapsed}
+                  aria-controls={collapsed ? undefined : `tag-group-body-${group.id}`}
+                  title={collapsed ? "展开标签组" : "收起标签组"}
+                  onClick={() => setGroupCollapsed(group.id, !collapsed)}
+                >
+                  {collapsed ? (
+                    <ChevronRight size={14} aria-hidden="true" />
+                  ) : (
+                    <ChevronDown size={14} aria-hidden="true" />
+                  )}
+                  <h3>{group.name}</h3>
+                  <span className="tag-group-count">{tags.length}</span>
+                </button>
+                <DropdownMenu.Root>
                 <DropdownMenu.Trigger asChild>
                   <button
                     type="button"
@@ -339,30 +457,45 @@ export function TagSidebar() {
                     </DropdownMenu.Item>
                   </DropdownMenu.Content>
                 </DropdownMenu.Portal>
-              </DropdownMenu.Root>
-            </div>
-            {tags.length > 0 ? (
-              <div className="tag-list">{tags.map(renderTag)}</div>
-            ) : (
-              <button
-                type="button"
-                className="tag-group-empty"
-                onClick={() => setTagDialog({ tag: null, defaultGroupId: group.id })}
-              >
-                <Plus size={13} aria-hidden="true" />
-                给这个标签组添加标签
-              </button>
-            )}
-          </section>
-        ))}
+                </DropdownMenu.Root>
+              </div>
+              {!collapsed ? (
+                <div id={`tag-group-body-${group.id}`}>
+                  {tags.length > 0 ? (
+                    <div className="tag-list">{tags.map(renderTag)}</div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="tag-group-empty"
+                      onClick={() => setTagDialog({ tag: null, defaultGroupId: group.id })}
+                    >
+                      <Plus size={13} aria-hidden="true" />
+                      给这个标签组添加标签
+                    </button>
+                  )}
+                </div>
+              ) : null}
+            </section>
+          );
+        })}
 
-        {ungrouped.length > 0 ? (
-          <section className="tag-group" aria-label="未分组标签">
+        {ungrouped.length > 0 || draggingTagId ? (
+          <section
+            className={`tag-group tag-group-ungrouped${
+              dropGroupId === null ? " is-drop-target" : ""
+            }`}
+            aria-label="未分组标签"
+            {...groupDropHandlers(null)}
+          >
             <div className="tag-group-heading">
               <h3>未分组</h3>
               <span className="tag-group-count">{ungrouped.length}</span>
             </div>
-            <div className="tag-list">{ungrouped.map(renderTag)}</div>
+            {ungrouped.length > 0 ? (
+              <div className="tag-list">{ungrouped.map(renderTag)}</div>
+            ) : (
+              <p className="tag-drop-placeholder">拖到这里移出标签组</p>
+            )}
           </section>
         ) : null}
 
@@ -388,7 +521,7 @@ export function TagSidebar() {
       </div>
 
       <p className="sidebar-hint">
-        点击标签即可筛选。使用标签右侧的菜单可以重命名、改颜色或删除标签。
+        点击标签即可筛选；拖动标签到其他标签组可更改所属分组。使用标签右侧的菜单可以重命名、改颜色或删除标签。
       </p>
 
       <TagGroupDialog

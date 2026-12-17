@@ -28,16 +28,20 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type DragEvent,
   type KeyboardEvent,
   type MouseEvent,
 } from "react";
 
 import { hasActiveFilters, tagsById as makeTagsById } from "../lib/filtering";
+import { isTauriRuntime } from "../lib/api";
+import { startAssetFileDrag } from "../lib/assetDrag";
 import {
   formatDuration,
   formatFileSize,
   mediaTypeLabel,
   formatShortDate,
+  getErrorMessage,
   statusLabel,
 } from "../lib/format";
 import { useAppStore } from "../store";
@@ -119,6 +123,7 @@ interface AssetCardProps {
   onToggle: (assetId: string) => void;
   onOpen: (assetId: string) => void;
   onFavorite: (assetId: string) => void;
+  onDragStartAsset: (asset: Asset, event: DragEvent<HTMLButtonElement>) => void;
 }
 
 function AssetCard({
@@ -131,6 +136,7 @@ function AssetCard({
   onToggle,
   onOpen,
   onFavorite,
+  onDragStartAsset,
 }: AssetCardProps) {
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === "Enter") {
@@ -148,7 +154,10 @@ function AssetCard({
       <button
         type="button"
         className="asset-card-main"
+        data-asset-id={asset.id}
         aria-pressed={selected}
+        draggable
+        onDragStart={(event) => onDragStartAsset(asset, event)}
         onClick={(event) => onClick(asset, index, event)}
         onDoubleClick={() => onOpen(asset.id)}
         onKeyDown={onKeyDown}
@@ -211,6 +220,7 @@ function AssetListRow({
   onToggle,
   onOpen,
   onFavorite,
+  onDragStartAsset,
 }: AssetCardProps) {
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === "Enter") {
@@ -235,7 +245,10 @@ function AssetListRow({
       <button
         type="button"
         className="asset-list-main"
+        data-asset-id={asset.id}
         aria-pressed={selected}
+        draggable
+        onDragStart={(event) => onDragStartAsset(asset, event)}
         onClick={(event) => onClick(asset, index, event)}
         onDoubleClick={() => onOpen(asset.id)}
         onKeyDown={onKeyDown}
@@ -265,7 +278,11 @@ function AssetListRow({
         <span className="asset-list-time">
           {asset.captureTimeMs === null ? "时间未知" : formatShortDate(asset.captureTimeMs)}
         </span>
-        <span className="asset-list-duration">{formatDuration(asset.durationMs)}</span>
+        <span className="asset-list-duration">
+          {asset.mediaType === "photo"
+            ? "-"
+            : formatDuration(asset.durationMs)}
+        </span>
         <span className="asset-list-tags">
           <MiniTags asset={asset} tags={tags} />
         </span>
@@ -584,10 +601,12 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
   const openAsset = useAppStore((state) => state.openAsset);
   const toggleAssetFavorite = useAppStore((state) => state.toggleAssetFavorite);
   const copySelectedAssets = useAppStore((state) => state.copySelectedAssets);
+  const pushToast = useAppStore((state) => state.pushToast);
   const [copying, setCopying] = useState(false);
 
   const parentRef = useRef<HTMLDivElement>(null);
   const [viewportWidth, setViewportWidth] = useState(960);
+  const [scrollbarGutter, setScrollbarGutter] = useState(0);
   const tagMap = useMemo(() => makeTagsById(snapshot?.tags ?? []), [snapshot?.tags]);
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const allCount = snapshot?.assets.length ?? 0;
@@ -597,7 +616,10 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
   useLayoutEffect(() => {
     const element = parentRef.current;
     if (!element) return;
-    const update = () => setViewportWidth(element.clientWidth || 960);
+    const update = () => {
+      setViewportWidth(element.clientWidth || 960);
+      setScrollbarGutter(Math.max(0, element.offsetWidth - element.clientWidth));
+    };
     update();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(update);
@@ -659,6 +681,23 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
       return;
     }
     selectOnly(asset.id);
+  };
+
+  const beginAssetDrag = (
+    asset: Asset,
+    event: DragEvent<HTMLButtonElement>,
+  ) => {
+    const ids =
+      selectedSet.has(asset.id) && selectedIds.length > 0
+        ? selectedIds
+        : [asset.id];
+    event.dataTransfer.effectAllowed = "copy";
+    event.dataTransfer.setData("application/x-mvo-asset-ids", ids.join(","));
+    event.dataTransfer.setData("text/plain", ids.join("\n"));
+    if (isTauriRuntime()) event.preventDefault();
+    void startAssetFileDrag(ids).catch((error) => {
+      pushToast("error", getErrorMessage(error));
+    });
   };
 
   const copySelection = async () => {
@@ -789,6 +828,7 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
             <Copy size={14} aria-hidden="true" />
             {copying ? "正在复制…" : `复制 ${selectedIds.length} 个素材`}
           </button>
+          <span className="selection-drag-hint">也可直接拖到剪辑软件</span>
           <button type="button" className="text-button" onClick={clearSelection}>
             取消选择
           </button>
@@ -846,6 +886,7 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
                         onToggle={toggleSelection}
                         onOpen={openAsset}
                         onFavorite={(assetId) => void toggleAssetFavorite(assetId)}
+                        onDragStartAsset={beginAssetDrag}
                       />
                     ))}
                   </div>
@@ -856,7 +897,11 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
         </>
       ) : (
         <>
-          <div className="asset-list-header" aria-hidden="true">
+          <div
+            className="asset-list-header"
+            aria-hidden="true"
+            style={{ paddingRight: `calc(var(--list-side) + ${scrollbarGutter}px)` }}
+          >
             <span />
             <span className="list-name-heading">素材</span>
             <span>拍摄时间</span>
@@ -888,6 +933,7 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
                       onToggle={toggleSelection}
                       onOpen={openAsset}
                       onFavorite={(assetId) => void toggleAssetFavorite(assetId)}
+                      onDragStartAsset={beginAssetDrag}
                     />
                   </div>
                 );

@@ -116,7 +116,7 @@ function TagPicker({ label, assignedEverywhere, onAdd, tagBusy }: TagPickerProps
           collisionPadding={12}
         >
           <div className="tag-picker-head">
-            <strong>为{label}添加标签</strong>
+            <strong>{`为${label}添加标签`}</strong>
             <button
               type="button"
               className="icon-button icon-button-quiet icon-button-small"
@@ -530,7 +530,7 @@ function SingleInspector({ asset }: { asset: Asset }) {
           </div>
           <div>
             <dt>时长</dt>
-            <dd>{asset.durationMs === null ? "—" : formatDuration(asset.durationMs)}</dd>
+            <dd>{asset.mediaType === "photo" ? "-" : formatDuration(asset.durationMs)}</dd>
           </div>
           <div>
             <dt>分辨率</dt>
@@ -592,8 +592,9 @@ function MultiInspector({ assets }: { assets: Asset[] }) {
         ) : null}
       </div>
       <p className="multi-caption">
-        将对这 {assets.length} 条素材同时应用标签修改。
-        {issues > 0 ? `其中 ${issues} 条当前不可用，标签仍可编辑。` : ""}
+        {issues > 0
+          ? `将对这 ${assets.length} 条素材同时应用标签修改。其中 ${issues} 条当前不可用，标签仍可编辑。`
+          : `将对这 ${assets.length} 条素材同时应用标签修改。`}
       </p>
       <button
         type="button"
@@ -643,13 +644,13 @@ function MultiInspector({ assets }: { assets: Asset[] }) {
         />
         {partialCount > 0 ? (
           <p className="partial-note">
-            另有 {partialCount} 个标签只应用在部分所选素材上。修改这些标签请单独选择对应素材。
+            {`另有 ${partialCount} 个标签只应用在部分所选素材上。修改这些标签请单独选择对应素材。`}
           </p>
         ) : null}
         <div className="info-banner info-banner-neutral">
           <Info size={15} aria-hidden="true" />
           <p>
-            添加标签不会移除已有标签；点击标签上的 × 会把它从全部 {assets.length} 条所选素材上移除。
+            {`添加标签不会移除已有标签；点击标签上的 × 会把它从全部 ${assets.length} 条所选素材上移除。`}
           </p>
         </div>
       </section>

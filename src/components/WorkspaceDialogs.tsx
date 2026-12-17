@@ -1,4 +1,5 @@
-import { FolderOpen, FolderPlus } from "lucide-react";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { Check, ChevronDown, FolderOpen, FolderPlus } from "lucide-react";
 import { useEffect, useId, useState, type FormEvent } from "react";
 
 import { api } from "../lib/api";
@@ -265,6 +266,7 @@ export function TagDialog({
   const groupSelectId = useId();
   const editing = Boolean(tag);
   const groups = snapshot?.tagGroups ?? [];
+  const selectedGroup = groups.find((group) => group.id === groupId) ?? null;
 
   useEffect(() => {
     if (open) {
@@ -335,19 +337,71 @@ export function TagDialog({
           <label htmlFor={groupSelectId} className="field-label">
             所属标签组
           </label>
-          <select
-            id={groupSelectId}
-            className="select-input"
-            value={groupId}
-            onChange={(event) => setGroupId(event.target.value)}
-          >
-            <option value="">未分组</option>
-            {groups.map((group) => (
-              <option key={group.id} value={group.id}>
-                {group.name}
-              </option>
-            ))}
-          </select>
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <button
+                id={groupSelectId}
+                type="button"
+                className="select-menu-trigger"
+                aria-label={`所属标签组：${selectedGroup?.name ?? "未分组"}`}
+              >
+                <span
+                  className={`select-menu-value${selectedGroup ? "" : " is-placeholder"}`}
+                >
+                  {selectedGroup?.name ?? "未分组"}
+                </span>
+                <ChevronDown size={16} aria-hidden="true" />
+              </button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content
+                className="menu-content tag-group-select-menu"
+                sideOffset={6}
+                align="start"
+                collisionPadding={10}
+                style={{ width: "var(--radix-dropdown-menu-trigger-width)" }}
+              >
+                <DropdownMenu.Label className="menu-label">
+                  所属标签组
+                </DropdownMenu.Label>
+                <DropdownMenu.RadioGroup
+                  value={groupId || "__mvo_ungrouped__"}
+                  onValueChange={(value) =>
+                    setGroupId(value === "__mvo_ungrouped__" ? "" : value)
+                  }
+                >
+                  <DropdownMenu.RadioItem className="menu-item" value="__mvo_ungrouped__">
+                    <span
+                      className="select-menu-option-dot"
+                      style={{ backgroundColor: "var(--text-tertiary)" }}
+                      aria-hidden="true"
+                    />
+                    <span>未分组</span>
+                    <DropdownMenu.ItemIndicator className="menu-check">
+                      <Check size={15} aria-hidden="true" />
+                    </DropdownMenu.ItemIndicator>
+                  </DropdownMenu.RadioItem>
+                  {groups.map((group) => (
+                    <DropdownMenu.RadioItem
+                      className="menu-item"
+                      key={group.id}
+                      value={group.id}
+                    >
+                      <span
+                        className="select-menu-option-dot"
+                        style={{ backgroundColor: group.color }}
+                        aria-hidden="true"
+                      />
+                      <span>{group.name}</span>
+                      <DropdownMenu.ItemIndicator className="menu-check">
+                        <Check size={15} aria-hidden="true" />
+                      </DropdownMenu.ItemIndicator>
+                    </DropdownMenu.RadioItem>
+                  ))}
+                </DropdownMenu.RadioGroup>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
         </div>
         <div className="field-group">
           <span className="field-label">标签颜色</span>
