@@ -12,7 +12,7 @@ use crate::models::{
     UpdateTagGroupInput, UpdateTagInput,
 };
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 2;
+pub const CURRENT_SCHEMA_VERSION: i64 = 3;
 
 const SCHEMA_V1: &str = r#"
 CREATE TABLE IF NOT EXISTS meta (
@@ -73,6 +73,12 @@ ALTER TABLE assets ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS idx_assets_media_type ON assets(media_type);
 "#;
 
+pub const MIGRATION_V3: &str = r#"
+ALTER TABLE assets ADD COLUMN description TEXT NOT NULL DEFAULT '';
+ALTER TABLE assets ADD COLUMN description_source TEXT NOT NULL DEFAULT 'none';
+ALTER TABLE assets ADD COLUMN description_updated_at_ms INTEGER;
+"#;
+
 #[derive(Debug, Clone)]
 pub struct AssetRow {
     pub id: String,
@@ -91,6 +97,9 @@ pub struct AssetRow {
     pub video_codec: Option<String>,
     pub media_type: String,
     pub is_favorite: bool,
+    pub description: String,
+    pub description_source: String,
+    pub description_updated_at_ms: Option<i64>,
     pub status: String,
     pub error: Option<String>,
     pub updated_at_ms: i64,
@@ -132,6 +141,12 @@ pub fn open_connection(db_path: &Path) -> AppResult<Connection> {
             let tx = conn.transaction()?;
             tx.execute_batch(MIGRATION_V2)?;
             tx.pragma_update(None, "user_version", 2)?;
+            tx.commit()?;
+        }
+        if version < 3 {
+            let tx = conn.transaction()?;
+            tx.execute_batch(MIGRATION_V3)?;
+            tx.pragma_update(None, "user_version", 3)?;
             tx.commit()?;
         }
     }
@@ -197,6 +212,9 @@ fn asset_from_row(row: &Row<'_>) -> rusqlite::Result<AssetRow> {
         status: row.get(16)?,
         error: row.get(17)?,
         updated_at_ms: row.get(18)?,
+        description: row.get(19)?,
+        description_source: row.get(20)?,
+        description_updated_at_ms: row.get(21)?,
     })
 }
 
@@ -206,6 +224,7 @@ pub fn list_assets(conn: &Connection) -> AppResult<Vec<AssetRow>> {
                 capture_time_raw, time_source, timezone_inferred, time_offset_minutes,
                 duration_ms, width, height, video_codec, media_type, is_favorite, status,
                 error, updated_at_ms
+                , description, description_source, description_updated_at_ms
          FROM assets ORDER BY rel_path",
     )?;
     let rows = stmt
@@ -220,7 +239,7 @@ pub fn get_asset(conn: &Connection, id: &str) -> AppResult<Option<AssetRow>> {
             "SELECT id, rel_path, fingerprint, file_size, file_mtime_ms, capture_time_ms,
                     capture_time_raw, time_source, timezone_inferred, time_offset_minutes,
                     duration_ms, width, height, video_codec, media_type, is_favorite, status,
-                    error, updated_at_ms
+                    error, updated_at_ms, description, description_source, description_updated_at_ms
              FROM assets WHERE id = ?1",
             params![id],
             asset_from_row,
@@ -294,6 +313,24 @@ pub fn bump_asset_updated_at(conn: &Connection, id: &str, now: i64) -> AppResult
         "UPDATE assets SET updated_at_ms = ?2 WHERE id = ?1",
         params![id, now],
     )?;
+    Ok(())
+}
+
+pub fn set_asset_description(
+    conn: &Connection,
+    id: &str,
+    description: &str,
+    source: &str,
+    now: i64,
+) -> AppResult<()> {
+    let changed = conn.execute(
+        "UPDATE assets SET description = ?2, description_source = ?3, description_updated_at_ms = ?4
+         WHERE id = ?1",
+        params![id, description, source, now],
+    )?;
+    if changed == 0 {
+        return Err(AppError::message("要编辑描述的素材已不存在，请刷新项目。"));
+    }
     Ok(())
 }
 
@@ -622,6 +659,7 @@ mod tests {
         .unwrap();
         conn.execute_batch(SCHEMA_V1).unwrap();
         conn.execute_batch(MIGRATION_V2).unwrap();
+        conn.execute_batch(MIGRATION_V3).unwrap();
         conn
     }
 
@@ -646,6 +684,9 @@ mod tests {
                 video_codec: None,
                 media_type: "video".into(),
                 is_favorite: false,
+                description: String::new(),
+                description_source: "none".into(),
+                description_updated_at_ms: None,
                 status: "ready".into(),
                 error: None,
                 updated_at_ms: now,
@@ -837,6 +878,27 @@ mod tests {
     }
 
     #[test]
+    fn descriptions_survive_scanner_upserts_and_can_be_cleared() {
+        let conn = memory_db();
+        add_asset(&conn, "a");
+        set_asset_description(&conn, "a", "海边日落，孩童奔跑", "manual", 10).unwrap();
+        let mut asset = get_asset(&conn, "a").unwrap().unwrap();
+        assert_eq!(asset.description, "海边日落，孩童奔跑");
+        assert_eq!(asset.description_source, "manual");
+        assert_eq!(asset.description_updated_at_ms, Some(10));
+        asset.file_size = 20;
+        asset.updated_at_ms = 20;
+        upsert_asset(&conn, &asset).unwrap();
+        let after_scan = get_asset(&conn, "a").unwrap().unwrap();
+        assert_eq!(after_scan.file_size, 20);
+        assert_eq!(after_scan.description, "海边日落，孩童奔跑");
+        set_asset_description(&conn, "a", "", "none", 30).unwrap();
+        let cleared = get_asset(&conn, "a").unwrap().unwrap();
+        assert!(cleared.description.is_empty());
+        assert_eq!(cleared.description_source, "none");
+    }
+
+    #[test]
     fn version_one_workspace_migrates_assets_as_videos_without_favorites() {
         let dir = std::env::temp_dir().join(format!("mvo-migration-{}", Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -856,7 +918,7 @@ mod tests {
         }
         let conn = open_connection(&db_path).unwrap();
         let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
-        assert_eq!(version, 2);
+        assert_eq!(version, 3);
         let asset = get_asset(&conn, "legacy").unwrap().unwrap();
         assert_eq!(asset.media_type, "video");
         assert!(!asset.is_favorite);

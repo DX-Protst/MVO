@@ -6,13 +6,13 @@
 
 | 检查 | 命令 | 结果 |
 | --- | --- | --- |
-| Rust 单元与集成测试 | `cargo test --manifest-path src-tauri/Cargo.toml` | 34 个测试通过 |
-| 前端单元测试 | `pnpm test` | 5 个测试文件、34 个测试通过 |
+| Rust 单元与集成测试 | `cargo test --manifest-path src-tauri/Cargo.toml` | 41 个测试通过 |
+| 前端单元测试 | `pnpm test` | 5 个测试文件、35 个测试通过 |
 | TypeScript 类型检查 | `pnpm exec tsc --noEmit` | 通过 |
 | 前端生产构建 | `pnpm build` | 通过 |
 | Windows 发布构建 | `pnpm tauri build --bundles nsis` | 生成 NSIS 安装包；见下方“发布产物” |
 
-Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格式、无效日期、时长解析、音频/封面图排除、标签 CRUD 和大小写唯一性、批量打标签为增量而非覆盖、删除标签/标签组不删素材、最少分轨、边界相接同轨、真正重叠分轨、文件指纹稳定性、项目名合法性、工作区保存/重新打开后标签和轨道保持。
+Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格式、无效日期、时长解析、音频/封面图排除、标签 CRUD 和大小写唯一性、批量打标签为增量而非覆盖、删除标签/标签组不删素材、最少分轨、边界相接同轨、真正重叠分轨、文件指纹稳定性、项目名合法性、工作区保存/重新打开后标签和轨道保持、描述持久化/清除与扫描不覆盖、AI 建议规范化/AI 描述 100 字截断、OpenAI 兼容请求的图片与音频 envelope（用本机 mock HTTP 服务器验证模型选择与附件字段）。
 
 前端测试覆盖：OR/AND 多标签筛选、搜索、未标注、排序和未知时间始终置底、标签计数与共同标签、时长/大小/状态/时间来源格式化、时间域和自适应刻度、刻度的完整年月日与时分秒格式、可视时间范围计算、缩放上下限、最大缩放布局上限、批量打标签的 store 行为、删除标签时清理活动筛选。
 
@@ -98,6 +98,18 @@ Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格�
 - 浏览器 `feature-check.mjs`、`layout-check.mjs`、`interaction-check.mjs`、`responsive-check.mjs`、`visual-check.mjs` 全部通过，控制台无错误；axe 仅余已记录的极小时间轴片段目标尺寸例外（12 个节点）。
 - 0.2.1 安装包静默安装成功，安装后的产品/文件版本为 0.2.1，首页标题为 `MVO · Multiple Video Organizer`，页脚显示 `MVO 0.2.1 · Multiple Video Organizer`，控制台无错误，卸载成功。
 
+### 0.3.0 描述、AI 整理与本地/云端提供方验证
+
+- 浏览器 `scripts/ai-check.mjs` 覆盖：设置 → 配置 AI 服务 → 保存 → 测试连接（主题化对话框，无原生 `<select>`）；手动描述保存、字数 15/100、描述搜索命中；单视频 AI 整理（4 张帧、可编辑描述、6 条建议标签、应用后写回 AI 来源、创建分组并新增素材标签）；英文切换后描述标题与来源徽标翻译；1024×720 下对话框宽度 800px、左右 112/912、body `scrollWidth == clientWidth`，无横向溢出。控制台/页面错误为 0。
+- `scripts/ai-i18n-check.mjs` 切换 English 后扫描“AI 整理”配置页、AI 服务设置、测试连接状态和 AI 审核结果页：除跳过展示的用户数据（文件名、标签名）外，中文 UI 文本为 0。`domI18n` 的跳过选择器已加入 AI 建议标签/分组名，避免把用户标签当作界面文案翻译。
+- 真实 Windows 0.3.0 release 的集成验证：在 `%TEMP%` 用应用命令创建新工作区，写入由 FFmpeg 生成的 3 秒 MPEG-4 测试视频（640×360）、800×600 JPEG 和 2 秒 44.1 kHz MP3，`run_scan` 后 3 项状态均为 ready。AI 设置指向 `127.0.0.1:18123/v1` 的本地 mock OpenAI 兼容服务（视觉 `mock-vl`、音频 `mock-audio`）；三次 `analyze_ai_asset` 分别返回：
+  - 视频：描述 36 字，4 张等间隔 jpeg 帧，6 条建议标签（镜头类型/景色/人物/素材用途），请求记录 `model=mock-vl`、`images=4`、`partTypes=text,image_url×4`。
+  - 照片：描述 29 字，1 张缩放 jpeg 帧，4 条建议标签，请求记录 `images=1`。
+  - 音频：描述 36 字（对话主题 + 鸟叫/溪水环境音），无帧，5 条建议标签，请求记录 `model=mock-audio`、`partTypes=text,input_audio`、`format=mp3`、base64 数据长度 11436；说明使用了独立音频模型且完整音频被压缩送入。
+- `apply_ai_results` 后快照产生 7 个新组（声音类型/对话主题/场景/镜头类型/景色/人物/素材用途）和 14 个标签，三个素材的描述均为 `descriptionSource=ai`；随后将视频描述手动改为另一句，`descriptionSource=manual`；再次 `run_scan` 后所有描述与标签保持。用真实 sidecar FFmpeg 完成帧提取和 mp3 转换，验证了 Tauri 命令、设置文件读取、HTTP 请求、结构化解析与事务应用的完整链路。
+- 0.3.0 安装包静默安装成功，安装后的产品/文件版本为 `0.3.0`，首页标题为 `MVO · Multiple Video Organizer`，页脚显示 `MVO 0.3.0 · Multiple Video Organizer`，控制台无错误，随后卸载成功。
+- 说明：本次真实应用集成使用本地 mock 提供方验证协议与处理管线，未声称验证真实 Foundry Local/Ollama 的模型质量或 NPU 加速；正式模型质量需在目标机器上以选定模型复测。云端付费 API 也不在自动化测试中消耗额度。
+
 ### 开发过程修复的实际问题
 
 - 初次实现后，浏览器 HMR/重载会让前端状态回到首页但 Rust 侧仍保持工作区；`bootstrap` 现在会调用 `current_snapshot` 恢复当前工作区，重启应用时仍照常显示首页和最近项目。
@@ -111,7 +123,7 @@ Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格�
 
 ## 可访问性与界面检查
 
-- 使用 `scripts/visual-check.mjs`、`interaction-check.mjs`、`responsive-check.mjs`、`feature-check.mjs`、`layout-check.mjs` 在 Chromium 中检查首页、工作区（网格、列表、多选、筛选、搜索、深色、1024px）以及照片/音频、收藏、重命名、复制、下拉菜单、照片悬停、Ctrl 多选、标签折叠/拖拽、列表对齐、素材拖出载荷和中英文切换。
+- 使用 `scripts/visual-check.mjs`、`interaction-check.mjs`、`responsive-check.mjs`、`feature-check.mjs`、`layout-check.mjs`、`ai-check.mjs`、`ai-i18n-check.mjs` 在 Chromium 中检查首页、工作区（网格、列表、多选、筛选、搜索、深色、1024px）以及照片/音频、收藏、重命名、复制、下拉菜单、照片悬停、Ctrl 多选、标签折叠/拖拽、列表对齐、素材拖出载荷、AI 整理与中英文切换。
 - `scripts/accessibility-check.mjs` 使用 axe-core 4.14.1 对 6 个界面状态检查 WCAG A/AA：除时间轴极小片段的目标尺寸规则外无违规。该规则适用 WCAG 2.5.8 的 Equivalent 例外，资源管理器提供完整的列表等价操作；详见 `docs/UI_DECISIONS.md`。
 - 真实 Tauri WebView2 的浏览器控制台和页面错误监听在主要流程中均为空。
 - 未自动启动系统默认播放器，以免在桌面上打开额外窗口；`open_asset` 使用跨平台的系统 shell-open 调用，并在缺失/无法识别时由后端返回错误。macOS 的 `open -R` 在文件管理器中定位的实现需要在 Mac 上做一次人工冒烟测试。
@@ -120,11 +132,11 @@ Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格�
 
 Windows 安装包构建后位于：
 
-`release/MVO_0.2.1_x64-setup.exe`
+`release/MVO_0.3.0_x64-setup.exe`
 
-同一文件位于 `src-tauri/target/release/bundle/nsis/MVO_0.2.1_x64-setup.exe`；`release/SHA256SUMS.txt` 记录了 SHA-256。最终安装包 SHA-256：`D2EE221ACB80891340C290BF578305324B82C2064499D70044CEE9ACB6660AE4`。
+同一文件位于 `src-tauri/target/release/bundle/nsis/MVO_0.3.0_x64-setup.exe`；`release/SHA256SUMS.txt` 记录了 SHA-256。最终安装包 SHA-256：`B6C8D47FA63E9CE22E3D35EA86395A2AA4AE2BE024FF46D1195D3D4997B52FCF`。
 
-安装包包含应用可执行文件、FFmpeg/FFprobe 侧载工具、图标和许可资源。安装包体积约 87 MiB；运行时体积主要来自 FFmpeg/FFprobe，应用本身的逻辑和界面包不包含浏览器运行时（使用系统 WebView）。最终发布构建日志显示 NSIS 压缩后的安装包为 87.26 MiB。
+安装包包含应用可执行文件、FFmpeg/FFprobe 侧载工具、图标和许可资源。安装包体积约 88 MiB；运行时体积主要来自 FFmpeg/FFprobe，应用本身的逻辑和界面包不包含浏览器运行时（使用系统 WebView）。最终发布构建日志显示 NSIS 压缩后的安装包为 88.21 MiB（92,494,664 字节）。
 
 ## 尚未验证 / 平台边界
 

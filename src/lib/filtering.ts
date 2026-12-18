@@ -15,7 +15,7 @@ export function filterAssets(assets: Asset[], filters: AssetFilters): Asset[] {
   const selected = filters.selectedTagIds;
   return assets.filter((asset) => {
     if (query) {
-      const haystack = normalizeText(`${asset.name}\n${asset.relativePath}`);
+      const haystack = normalizeText(`${asset.name}\n${asset.relativePath}\n${asset.description}`);
       if (!haystack.includes(query)) return false;
     }
     if (filters.untaggedOnly) {

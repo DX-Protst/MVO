@@ -25,6 +25,9 @@ function asset(overrides: Partial<Asset> & Pick<Asset, "id" | "name">): Asset {
     videoCodec: "h264",
     mediaType: "video",
     isFavorite: false,
+    description: "",
+    descriptionSource: "none",
+    descriptionUpdatedAtMs: null,
     status: "ready",
     error: null,
     thumbnailAvailable: true,
@@ -131,5 +134,16 @@ describe("media types and favorites", () => {
     expect(timelineEligible(mixed[2])).toBe(true);
     expect(timelineEligible({ ...mixed[0], durationMs: null })).toBe(false);
     expect(timelineEligible({ ...mixed[1], captureTimeMs: null })).toBe(false);
+  });
+});
+
+describe("description search", () => {
+  it("matches a word that only exists in the description", () => {
+    const items = [
+      asset({ id: "described", name: "clip.mp4", description: "老人坐在湖边，背景是雪山。" }),
+      asset({ id: "other", name: "other.mp4", description: "城市夜景。" }),
+    ];
+    expect(filterAssets(items, filters({ query: "湖边" })).map((item) => item.id)).toEqual(["described"]);
+    expect(filterAssets(items, filters({ query: "夜景" })).map((item) => item.id)).toEqual(["other"]);
   });
 });

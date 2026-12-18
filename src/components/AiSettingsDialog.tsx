@@ -1,0 +1,495 @@
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import {
+  Check,
+  ChevronDown,
+  Cloud,
+  HardDrive,
+  KeyRound,
+  LoaderCircle,
+  Sparkles,
+} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+
+import { useAppStore } from "../store";
+import type { AiSettingsInput, AiSettingsView } from "../types";
+import { ConfirmDialog, DialogShell } from "./Primitives";
+
+type AiForm = Omit<AiSettingsInput, "apiKey">;
+
+interface ProviderPreset {
+  id: string;
+  label: string;
+  mode: "local" | "cloud";
+  baseUrl: string;
+  visionModel: string;
+  audioModel: string;
+}
+
+const PROVIDERS: ProviderPreset[] = [
+  {
+    id: "ollama",
+    label: "Ollama（本地）",
+    mode: "local",
+    baseUrl: "http://127.0.0.1:11434/v1",
+    visionModel: "qwen3-vl:4b",
+    audioModel: "",
+  },
+  {
+    id: "lm-studio",
+    label: "LM Studio（本地）",
+    mode: "local",
+    baseUrl: "http://127.0.0.1:1234/v1",
+    visionModel: "qwen3-vl-4b",
+    audioModel: "",
+  },
+  {
+    id: "foundry-local",
+    label: "Foundry Local（本地）",
+    mode: "local",
+    baseUrl: "",
+    visionModel: "qwen3-vl-4b",
+    audioModel: "",
+  },
+  {
+    id: "openai",
+    label: "OpenAI",
+    mode: "cloud",
+    baseUrl: "https://api.openai.com/v1",
+    visionModel: "gpt-4o-mini",
+    audioModel: "",
+  },
+  {
+    id: "gemini",
+    label: "Google Gemini",
+    mode: "cloud",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+    visionModel: "gemini-2.5-flash",
+    audioModel: "gemini-2.5-flash",
+  },
+  {
+    id: "anthropic",
+    label: "Anthropic Claude",
+    mode: "cloud",
+    baseUrl: "https://api.anthropic.com/v1",
+    visionModel: "claude-sonnet-4-5",
+    audioModel: "",
+  },
+  {
+    id: "openrouter",
+    label: "OpenRouter",
+    mode: "cloud",
+    baseUrl: "https://openrouter.ai/api/v1",
+    visionModel: "google/gemini-2.5-flash",
+    audioModel: "",
+  },
+  {
+    id: "dashscope",
+    label: "通义千问 DashScope",
+    mode: "cloud",
+    baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    visionModel: "qwen-vl-max",
+    audioModel: "",
+  },
+  {
+    id: "custom",
+    label: "自定义提供方",
+    mode: "cloud",
+    baseUrl: "",
+    visionModel: "",
+    audioModel: "",
+  },
+  {
+    id: "custom",
+    label: "自定义本地服务",
+    mode: "local",
+    baseUrl: "",
+    visionModel: "",
+    audioModel: "",
+  },
+];
+
+const DEFAULT_FORM: AiForm = {
+  mode: "local",
+  provider: "ollama",
+  baseUrl: PROVIDERS[0].baseUrl,
+  visionModel: PROVIDERS[0].visionModel,
+  audioModel: "",
+  outputLanguage: "zh-CN",
+  skipDescribed: true,
+};
+
+function fromSettings(settings: AiSettingsView): AiForm {
+  return {
+    mode: settings.mode,
+    provider: settings.provider,
+    baseUrl: settings.baseUrl,
+    visionModel: settings.visionModel,
+    audioModel: settings.audioModel,
+    outputLanguage: settings.outputLanguage,
+    skipDescribed: settings.skipDescribed,
+  };
+}
+
+function providersFor(mode: "local" | "cloud"): ProviderPreset[] {
+  return PROVIDERS.filter((provider) => provider.mode === mode);
+}
+
+export function AiSettingsDialog() {
+  const open = useAppStore((state) => state.aiSettingsOpen);
+  const close = useAppStore((state) => state.closeAiSettings);
+  const saved = useAppStore((state) => state.aiSettings);
+  const save = useAppStore((state) => state.saveAiSettings);
+  const clearKey = useAppStore((state) => state.clearAiApiKey);
+  const testConnection = useAppStore((state) => state.testAiConnection);
+  const [form, setForm] = useState<AiForm>(DEFAULT_FORM);
+  const [apiKey, setApiKey] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState<"saving" | "testing" | "clearing" | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [status, setStatus] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [discardOpen, setDiscardOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setForm(saved ? fromSettings(saved) : DEFAULT_FORM);
+    setApiKey("");
+    setDirty(false);
+    setFormError(null);
+    setStatus(null);
+    setBusy(null);
+    setDiscardOpen(false);
+    // Only reset when the dialog opens; saving or testing must not discard the draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const providerOptions = useMemo(() => providersFor(form.mode), [form.mode]);
+  const provider = providerOptions.find((item) => item.id === form.provider) ?? providerOptions[0];
+  const keyStored = Boolean(
+    saved?.apiKeyStored && saved.provider === form.provider && saved.mode === form.mode,
+  );
+
+  const update = <K extends keyof AiForm>(key: K, value: AiForm[K]) => {
+    setForm((current) => ({ ...current, [key]: value }));
+    setDirty(true);
+    setFormError(null);
+    setStatus(null);
+  };
+
+  const selectMode = (mode: "local" | "cloud") => {
+    if (mode === form.mode) return;
+    const preset = providersFor(mode)[0];
+    setForm((current) => ({
+      ...current,
+      mode,
+      provider: preset.id,
+      baseUrl: preset.baseUrl,
+      visionModel: preset.visionModel,
+      audioModel: preset.audioModel,
+    }));
+    setDirty(true);
+    setStatus(null);
+    setFormError(null);
+  };
+
+  const selectProvider = (providerId: string) => {
+    const preset = providerOptions.find((item) => item.id === providerId);
+    if (!preset) return;
+    setForm((current) => ({
+      ...current,
+      provider: preset.id,
+      baseUrl: preset.baseUrl,
+      visionModel: preset.visionModel,
+      audioModel: preset.audioModel,
+    }));
+    setDirty(true);
+    setStatus(null);
+    setFormError(null);
+  };
+
+  const persist = async (): Promise<boolean> => {
+    setBusy("saving");
+    setFormError(null);
+    const ok = await save({ ...form, apiKey: apiKey.trim() || undefined });
+    setBusy(null);
+    if (ok) {
+      setApiKey("");
+      setDirty(false);
+    }
+    return ok;
+  };
+
+  const handleTest = async () => {
+    if (busy) return;
+    setStatus(null);
+    setFormError(null);
+    if (dirty) {
+      setBusy("saving");
+      const ok = await save({ ...form, apiKey: apiKey.trim() || undefined });
+      if (!ok) {
+        setBusy(null);
+        return;
+      }
+      setApiKey("");
+      setDirty(false);
+    }
+    setBusy("testing");
+    try {
+      const result = await testConnection();
+      setStatus({
+        tone: "ok",
+        text: `连接成功 · ${result.model} · ${result.latencyMs} ms`,
+      });
+    } catch (error) {
+      setStatus({ tone: "error", text: error instanceof Error ? error.message : String(error) });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleClearKey = async () => {
+    if (busy) return;
+    setBusy("clearing");
+    const ok = await clearKey(form.provider);
+    setBusy(null);
+    if (ok) setStatus(null);
+  };
+
+  const requestClose = () => {
+    if (dirty && !busy) {
+      setDiscardOpen(true);
+      return;
+    }
+    close();
+  };
+
+  return (
+    <>
+      <DialogShell
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) requestClose();
+        }}
+        title="AI 服务"
+        description="配置一次，即可在素材详情和批量 AI 整理中使用。API Key 只保存在系统钥匙串，不写入工作区。"
+        size="lg"
+        footer={
+          <>
+            <button type="button" className="button button-secondary" onClick={requestClose} disabled={Boolean(busy)}>
+              取消
+            </button>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => void handleTest()}
+              disabled={Boolean(busy)}
+            >
+              {busy === "testing" ? <LoaderCircle className="spin" size={15} aria-hidden="true" /> : <Sparkles size={15} aria-hidden="true" />}
+              {dirty ? "保存并测试" : "测试连接"}
+            </button>
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => void persist()}
+              disabled={Boolean(busy)}
+            >
+              {busy === "saving" ? "正在保存…" : "保存设置"}
+            </button>
+          </>
+        }
+      >
+        <div className="ai-settings-form form-stack">
+          <div className="ai-mode-switch" role="radiogroup" aria-label="AI 运行方式">
+            {(["local", "cloud"] as const).map((mode) => {
+              const selected = form.mode === mode;
+              const Icon = mode === "local" ? HardDrive : Cloud;
+              return (
+                <button
+                  type="button"
+                  key={mode}
+                  role="radio"
+                  aria-checked={selected}
+                  className={`ai-mode-card${selected ? " is-selected" : ""}`}
+                  onClick={() => selectMode(mode)}
+                >
+                  <span className="ai-mode-icon" aria-hidden="true"><Icon size={19} /></span>
+                  <span>
+                    <strong>{mode === "local" ? "本地 AI" : "云端 AI"}</strong>
+                    <small>{mode === "local" ? "模型和数据留在本机，可离线使用。" : "使用 API Key 连接提供方，上传分析所需的帧或音频。"}</small>
+                  </span>
+                  {selected ? <Check size={16} aria-hidden="true" /> : null}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="ai-form-grid">
+            <div className="field-group">
+              <label className="field-label" id="ai-provider-label">提供方</label>
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger asChild>
+                  <button
+                    type="button"
+                    className="select-menu-trigger"
+                    aria-labelledby="ai-provider-label ai-provider-value"
+                  >
+                    <span id="ai-provider-value" className="select-menu-value">{provider?.label ?? "请选择提供方"}</span>
+                    <ChevronDown size={15} aria-hidden="true" />
+                  </button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content className="menu-content tag-group-select-menu" align="start" sideOffset={5}>
+                    <DropdownMenu.RadioGroup value={form.provider} onValueChange={selectProvider}>
+                      {providerOptions.map((item) => (
+                        <DropdownMenu.RadioItem key={`${item.mode}-${item.id}`} value={item.id} className="menu-item select-menu-item">
+                          <span>{item.label}</span>
+                          <DropdownMenu.ItemIndicator>
+                            <Check size={14} aria-hidden="true" />
+                          </DropdownMenu.ItemIndicator>
+                        </DropdownMenu.RadioItem>
+                      ))}
+                    </DropdownMenu.RadioGroup>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+              <p className="field-hint">
+                {form.provider === "foundry-local"
+                  ? "先启动 Foundry Local 的 OpenAI 兼容服务，再把它显示的本地地址 /v1 填入下方 Base URL。"
+                  : form.mode === "local"
+                    ? "需要在本机运行 Ollama、LM Studio 或兼容的 OpenAI 服务。不会向云端发送任何数据。"
+                    : "云端请求由 MVO 后端直接发送；密钥不会出现在界面、日志或工作区文件中。"}
+              </p>
+            </div>
+
+            <div className="field-group">
+              <label className="field-label" htmlFor="ai-base-url">Base URL</label>
+              <input
+                id="ai-base-url"
+                className="text-input"
+                value={form.baseUrl}
+                onChange={(event) => update("baseUrl", event.target.value)}
+                placeholder={form.mode === "local" ? "http://127.0.0.1:11434/v1" : "https://api.example.com/v1"}
+                spellCheck={false}
+                autoComplete="off"
+              />
+              <p className="field-hint">可修改；云端地址必须使用 HTTPS。自定义提供方可以填写任意 OpenAI 兼容端点。</p>
+            </div>
+          </div>
+
+          <div className="ai-form-grid">
+            <div className="field-group">
+              <label className="field-label" htmlFor="ai-vision-model">视觉模型</label>
+              <input
+                id="ai-vision-model"
+                className="text-input"
+                value={form.visionModel}
+                onChange={(event) => update("visionModel", event.target.value)}
+                placeholder={form.mode === "local" ? "qwen3-vl:4b" : "例如 gemini-2.5-flash"}
+                spellCheck={false}
+                autoComplete="off"
+              />
+              <p className="field-hint">用于视频关键帧和照片的描述、标签。</p>
+            </div>
+            <div className="field-group">
+              <label className="field-label" htmlFor="ai-audio-model">音频模型</label>
+              <input
+                id="ai-audio-model"
+                className="text-input"
+                value={form.audioModel}
+                onChange={(event) => update("audioModel", event.target.value)}
+                placeholder="支持音频输入的模型，可留空"
+                spellCheck={false}
+                autoComplete="off"
+              />
+              <p className="field-hint">用于完整录音分析；模型或提供方不支持音频时会明确提示。</p>
+            </div>
+          </div>
+
+          <div className="field-group">
+            <label className="field-label" htmlFor="ai-api-key">API Key</label>
+            <div className="ai-key-row">
+              <KeyRound size={16} aria-hidden="true" />
+              <input
+                id="ai-api-key"
+                className="text-input"
+                type="password"
+                value={apiKey}
+                onChange={(event) => {
+                  setApiKey(event.target.value);
+                  setDirty(true);
+                  setStatus(null);
+                }}
+                placeholder={keyStored ? "已保存；留空则保持不变" : "粘贴 API Key（本地服务通常无需填写）"}
+                autoComplete="new-password"
+                spellCheck={false}
+              />
+            </div>
+            <div className="ai-key-help">
+              <p className="field-hint">{keyStored ? "已保存在系统钥匙串中。出于安全考虑不会回显。" : "API Key 不会保存在工作区数据库中。"}</p>
+              {keyStored ? (
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => void handleClearKey()}
+                  disabled={Boolean(busy)}
+                >
+                  {busy === "clearing" ? "正在清除…" : "清除已保存的 Key"}
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="ai-option-row">
+            <div className="field-group">
+              <span className="field-label" id="ai-output-language-label">描述与标签语言</span>
+              <div className="ai-segmented" role="radiogroup" aria-labelledby="ai-output-language-label">
+                {(["zh-CN", "en-US"] as const).map((language) => (
+                  <button
+                    key={language}
+                    type="button"
+                    role="radio"
+                    aria-checked={form.outputLanguage === language}
+                    className={form.outputLanguage === language ? "is-selected" : ""}
+                    onClick={() => update("outputLanguage", language)}
+                  >
+                    {language === "zh-CN" ? "简体中文" : "English"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label className="ai-check-row">
+              <input
+                type="checkbox"
+                checked={form.skipDescribed}
+                onChange={(event) => update("skipDescribed", event.target.checked)}
+              />
+              <span>
+                <strong>批量时跳过已有描述的素材</strong>
+                <small>避免重复消耗 token；仍可在单条结果中手动覆盖已有描述。</small>
+              </span>
+            </label>
+          </div>
+
+          {formError ? <p className="inline-error" role="alert">{formError}</p> : null}
+          {status ? (
+            <p className={`ai-test-status ai-test-${status.tone}`} role="status">
+              {status.tone === "ok" ? <Check size={15} aria-hidden="true" /> : null}
+              {status.text}
+            </p>
+          ) : null}
+          <p className="ai-privacy-note">本地模式只在本机处理。云端模式只会在你确认后发送压缩帧、缩放照片或压缩音频以及必要元数据，不会发送原始视频。</p>
+        </div>
+      </DialogShell>
+      <ConfirmDialog
+        open={discardOpen}
+        onOpenChange={setDiscardOpen}
+        title="放弃未保存的 AI 设置？"
+        description="当前表单有新修改尚未保存。丢弃后这些修改将无法恢复。"
+        confirmLabel="丢弃修改"
+        onConfirm={() => {
+          setDiscardOpen(false);
+          close();
+        }}
+      />
+    </>
+  );
+}

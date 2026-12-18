@@ -5,7 +5,7 @@ const textSources = new WeakMap<Text, string>();
 const attributeSources = new WeakMap<Element, Map<string, string>>();
 const TRANSLATED_ATTRIBUTES = ["aria-label", "title", "placeholder", "alt"];
 const SKIP_TEXT_SELECTOR =
-  "script, style, noscript, textarea, code, [data-no-translate], .tag-pill-name, .tag-row-name, .tag-group-heading h3, .tag-picker-option-name, .tag-picker-group-name, .mini-tag span, .asset-card-name, .asset-list-title, .filter-chip-text, .inspector-title h3, .inspector-title p, .overview-path, .overview-intro h3, .detail-path-row code, .timeline-clip-name, .timeline-photo-preview-meta strong, .topbar-project-copy h1, .topbar-project-copy p, .recent-card h3, .recent-card p";
+  "script, style, noscript, textarea, code, [data-no-translate], .tag-pill-name, .tag-row-name, .tag-group-heading h3, .tag-picker-option-name, .tag-picker-group-name, .mini-tag span, .asset-card-name, .asset-list-title, .filter-chip-text, .inspector-title h3, .inspector-title p, .overview-path, .overview-intro h3, .detail-path-row code, .timeline-clip-name, .timeline-photo-preview-meta strong, .topbar-project-copy h1, .topbar-project-copy p, .recent-card h3, .recent-card p, .ai-result-title strong, .ai-suggestion-group-name span, .ai-tag-choice > span, .ai-error-panel li > span:first-child";
 
 let currentLocale: Locale = "zh-CN";
 let observer: MutationObserver | null = null;
@@ -37,7 +37,10 @@ function processText(node: Text) {
 }
 
 function processAttribute(element: Element, name: string, value: string) {
-  if (element.closest(SKIP_TEXT_SELECTOR)) return;
+  // `<textarea>` contents are user data and must never be translated, but its
+  // placeholder is interface copy. Allow just that one attribute through.
+  const isTextareaPlaceholder = name === "placeholder" && element.tagName === "TEXTAREA";
+  if (element.closest(SKIP_TEXT_SELECTOR) && !isTextareaPlaceholder) return;
   let map = attributeSources.get(element);
   if (!map) {
     map = new Map();

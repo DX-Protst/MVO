@@ -1,6 +1,6 @@
 [package]
 name = "jingxu"
-version = "0.2.1"
+version = "0.3.0"
 description = "MVO 鈥?Multiple Video Organizer"
 authors = ["MVO contributors"]
 edition = "2021"
@@ -31,3 +31,6 @@ dunce = "1"
 kamadak-exif = "0.6.2"
 clipboard-rs = { version = "0.3.6", default-features = false }
 tauri-plugin-drag = "2.2.0"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "multipart"] }
+keyring = "3"
+unicode-segmentation = "1"

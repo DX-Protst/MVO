@@ -175,7 +175,7 @@ console.log("English leftovers all:", JSON.stringify(leftoversAll, null, 2));
 await page.screenshot({ path: "artifacts/workspace-english-1440.png" });
 await page.getByRole("button", { name: "Open settings" }).click();
 await expect(page.locator(".dialog-title")).toHaveText("Settings");
-await page.getByRole("radio", { name: /简体中文/ }).click();
+await page.getByRole("radio", { name: /简体中文|Simplified Chinese/ }).click();
 await expect(page.locator(".dialog-title")).toHaveText("设置");
 await page.getByRole("radio", { name: /浅色/ }).click();
 await page.getByRole("button", { name: "完成" }).click();

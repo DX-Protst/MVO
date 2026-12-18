@@ -2,7 +2,7 @@
 
 ## FFmpeg and FFprobe
 
-The Windows development and release builds of Jingxu bundle `ffmpeg.exe` and
+The Windows development and release builds of MVO bundle `ffmpeg.exe` and
 `ffprobe.exe` from the **BtbN FFmpeg-Builds** project:
 
 - Build: `ffmpeg-master-latest-win64-lgpl` (snapshot `N-130073-g2a475454f8-20261216`)
@@ -14,8 +14,10 @@ The Windows development and release builds of Jingxu bundle `ffmpeg.exe` and
 - Corresponding source code: <https://github.com/FFmpeg/FFmpeg> and the FFmpeg-Builds
   build scripts linked from the BtbN project page.
 
-FFmpeg is invoked only as a local sidecar to read technical metadata and to
-extract one cached JPEG thumbnail. No video is uploaded or transcoded.
+FFmpeg is invoked only as a local sidecar to read technical metadata,
+extract cached JPEG thumbnails, and — when the user starts AI analysis —
+extract a few temporary JPEG frames and compress audio for the configured
+model. FFmpeg does not change original media files.
 
 FFmpeg binaries are platform-specific and are not checked into source control.
 Builds for other platforms must supply their own FFmpeg and FFprobe binaries
@@ -44,4 +46,6 @@ Other third-party libraries are distributed under their respective open-source
 licenses. See `pnpm-lock.yaml`, `src-tauri/Cargo.lock`, and each package's
 license metadata for details. Notable runtime libraries include React,
 Radix UI, TanStack Virtual, Lucide, Zustand, Tauri, rusqlite (SQLite),
-chrono, notify, walkdir, blake3, and uuid.
+chrono, notify, walkdir, blake3, uuid, clipboard-rs, kamadak-exif,
+reqwest (with rustls), keyring, unicode-segmentation, and
+@crabnebula/tauri-plugin-drag (drag-rs).

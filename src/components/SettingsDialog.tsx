@@ -1,4 +1,4 @@
-import { Check, Languages, Monitor, Moon, Sun } from "lucide-react";
+import { Check, Languages, Monitor, Moon, Sun, Sparkles } from "lucide-react";
 
 import { useAppStore } from "../store";
 import type { Locale, ThemeMode } from "../types";
@@ -22,6 +22,8 @@ export function SettingsDialog() {
   const setTheme = useAppStore((state) => state.setTheme);
   const language = useAppStore((state) => state.language);
   const setLanguage = useAppStore((state) => state.setLanguage);
+  const aiSettings = useAppStore((state) => state.aiSettings);
+  const openAiSettings = useAppStore((state) => state.openAiSettings);
   return (
     <DialogShell
       open={open}
@@ -98,6 +100,27 @@ export function SettingsDialog() {
                 </button>
               );
             })}
+          </div>
+        </section>
+        <section className="settings-card settings-card-wide settings-ai-card" aria-labelledby="settings-ai-heading">
+          <div className="settings-card-heading">
+            <span className="settings-card-icon" aria-hidden="true">
+              <Sparkles size={17} />
+            </span>
+            <div>
+              <h3 id="settings-ai-heading">AI 服务</h3>
+              <p>使用本地或云端模型，为视频、照片和音频生成描述和分组标签。</p>
+            </div>
+          </div>
+          <div className="settings-ai-summary">
+            <span>
+              {aiSettings
+                ? `${aiSettings.mode === "local" ? "本地" : "云端"} · ${aiSettings.provider} · ${aiSettings.visionModel || aiSettings.audioModel || "未选择模型"}`
+                : "AI 服务尚未配置"}
+            </span>
+            <button type="button" className="button button-secondary button-compact" onClick={openAiSettings}>
+              配置 AI 服务
+            </button>
           </div>
         </section>
       </div>

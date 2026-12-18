@@ -47,6 +47,9 @@ export interface Asset {
   videoCodec: string | null;
   mediaType: MediaType;
   isFavorite: boolean;
+  description: string;
+  descriptionSource: "none" | "manual" | "ai";
+  descriptionUpdatedAtMs: number | null;
   status: AssetStatus;
   error: string | null;
   thumbnailAvailable: boolean;
@@ -107,6 +110,59 @@ export interface UpdateAssetTagsInput {
   assetIds: string[];
   addTagIds: string[];
   removeTagIds: string[];
+}
+
+export interface AiSettingsView {
+  mode: "local" | "cloud";
+  provider: string;
+  baseUrl: string;
+  visionModel: string;
+  audioModel: string;
+  outputLanguage: "zh-CN" | "en-US";
+  skipDescribed: boolean;
+  apiKeyStored: boolean;
+}
+
+export interface AiSettingsInput extends Omit<AiSettingsView, "apiKeyStored"> {
+  apiKey?: string;
+}
+
+export interface AiConnectionTest {
+  latencyMs: number;
+  model: string;
+}
+
+export interface AiTagSuggestion {
+  name: string;
+  groupName: string;
+  existingTagId: string | null;
+  existingGroupId: string | null;
+  isNew: boolean;
+}
+
+export interface AiFramePreview {
+  timestampMs: number;
+  dataUrl: string;
+}
+
+export interface AiAnalysisResult {
+  assetId: string;
+  mediaType: MediaType;
+  description: string;
+  descriptionTruncated: boolean;
+  tags: AiTagSuggestion[];
+  frames: AiFramePreview[];
+}
+
+export interface AiApplyTag {
+  name: string;
+  groupName: string;
+}
+
+export interface AiApplyItem {
+  assetId: string;
+  description?: string | null;
+  tags: AiApplyTag[];
 }
 
 export interface AssetFilters {

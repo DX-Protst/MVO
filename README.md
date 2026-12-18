@@ -4,11 +4,25 @@ MVO（Multiple Video Organizer）是一个本地优先、轻量化的桌面视�
 
 **技术栈：** Tauri 2 · Rust · React 19 · TypeScript · SQLite  
 **目标平台：** Windows 10/11 x64、macOS 12+（Intel / Apple Silicon）  
-**当前版本：** 0.2.1
+**当前版本：** 0.3.0
 
 ![MVO 工作区](docs/screenshots/workspace-1440.png)
 
 > 截图使用软件内置的浏览器演示数据，便于在不开 Tauri 的情况下检查界面；真实应用直接读取工作区里的视频文件。
+
+## 0.3.0 更新
+
+- **素材描述**：详情中新增“描述”小节，可手动填写并保存，最多 100 字；支持显示 AI 生成/手动编辑来源，搜索也会匹配描述。
+- **AI 整理**：选择一个或多个视频、照片、音频后，生成描述与分组标签建议；必须经过预览确认才会写入工作区，默认不覆盖已有手动描述，不删除已有标签。
+- **视觉分析**：视频默认提取 4 张等间隔关键帧，照片直接分析；描述和标签共用同一批帧和同一次模型请求。提示词引导输出镜头类型、景色、人物、素材用途（A-roll / B-roll）等分组。
+- **音频分析**：发送压缩后的完整录音，要求优先判断是否人物对话及主题，再描述环境音与场景（脚步、鸟叫、森林、水声等）。需要提供方/模型支持音频输入。
+- **分组与复用**：优先复用已有标签组和标签，新标签/新组只在应用确认后创建；一次最多生成 4 个组、8 个标签。
+- **AI 服务设置**：可在本地 OpenAI 兼容服务（Ollama、LM Studio、Foundry Local）或云端提供方（OpenAI、Google Gemini、Anthropic Claude、OpenRouter、通义千问 DashScope、自定义 Base URL）之间配置；可以填写视觉模型与音频模型、测试连接，并选择描述与标签的输出语言。
+- **隐私**：本机模式不向云端发送数据；云端模式在用户点击开始后只发送压缩后的帧/照片/音频和必要元数据，不上传原始视频。API Key 保存在系统钥匙串，不写入工作区数据库，也不会回显。
+- **批量与容错**：顺序处理并显示进度，可取消、可重试失败项；部分成功的结果仍可审核。所有新界面均支持中英文和明暗主题。
+- 重新构建并验证 Windows 安装包。
+
+> 0.3.0 的本地推理采用 OpenAI 兼容的本地服务，没有把多 GB 模型或模型运行时打进安装包。Windows 上推荐先启动 Foundry Local 的 OpenAI 兼容服务（端口由 Foundry Local 决定），或在 Ollama 中准备 `qwen3-vl:4b` 一类多模态模型，再把地址填入“AI 服务”。实际 NPU/GPU/CPU 加速由所用本地运行时的执行提供器和模型变体决定；MVO 会显示你选择的模型，但不会把 CPU 回退误称为 NPU 加速。
 
 ## 0.2.1 更新
 
@@ -69,7 +83,7 @@ MVO（Multiple Video Organizer）是一个本地优先、轻量化的桌面视�
 
 Windows 安装包在发布目录中：
 
-`release/MVO_0.2.1_x64-setup.exe`
+`release/MVO_0.3.0_x64-setup.exe`
 
 同一安装包也位于 Tauri 默认输出目录 `src-tauri/target/release/bundle/nsis/`。`release/SHA256SUMS.txt` 提供 SHA-256 校验值。
 
@@ -90,6 +104,14 @@ Windows 安装包在发布目录中：
 - 点击左侧标签即可筛选。选中多个标签后，可在“任一标签”和“全部标签”之间切换。
 - 右侧面板的“添加标签”是给所选素材增加标签，不会移除已有其他标签。左侧标签菜单可创建、编辑和删除标签或标签组。
 - 删除标签只解除标注；删除标签组只让组内标签变为“未分组”。视频文件始终不会被改动。
+
+### AI 描述与标签
+
+- 在右侧“素材详情”的“描述”中直接写一句话，点击“保存描述”。字数上限为 100；重新扫描或重命名不会改动描述。在搜索框输入描述中的词也可以找到素材。
+- 选中一个或多个素材后点击选择栏的“AI 整理”。先确认本次将分析的素材数量和发送方式，再点击“开始分析”。完成后逐项核对：修改描述、勾选要用的标签，然后点击“应用选中的 N 项”。取消分析不会写入任何结果。
+- 设置 → “AI 服务” → “配置 AI 服务”。本地服务选择 Ollama / LM Studio / Foundry Local（或填写自己的本地 OpenAI 兼容地址）；云端可直接选择 OpenAI、Gemini、Claude、OpenRouter 或 DashScope，并填写 API Key 与模型名。也可以选择自定义提供方并填写 Base URL。
+- 常见做法：在 Ollama 中拉取 `qwen3-vl:4b` 后，本地地址填写 `http://127.0.0.1:11434/v1`，视觉模型填写 `qwen3-vl:4b`。需要音频分析时，请选择支持音频输入的模型（例如 Gemini 的多模态模型）；纯文本/仅图像模型会在开始前明确报错，不会悄悄发送给不支持的接口。
+- “跳过已有描述的素材”默认开启。云端请求在点击“开始分析”时才会调用提供方；本地模式下素材不会离开本机。API Key 仅保存在系统钥匙串。
 
 ### 时间轴
 
@@ -124,7 +146,7 @@ React 前端使用 [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro
 
 该技能仅作为开发期工具，不进入桌面安装包，不增加运行时依赖。
 
-更多界面： [首页](docs/screenshots/home-1440.png) · [选中素材和标签](docs/screenshots/workspace-selected-1440.png) · [照片悬停预览](docs/screenshots/workspace-photo-hover-1440.png) · [Ctrl 拖框多选](docs/screenshots/workspace-marquee-1440.png) · [排序下拉菜单](docs/screenshots/workspace-sort-menu-1440.png) · [设置与英文界面](docs/screenshots/settings-english-1440.png) · [英文工作区](docs/screenshots/workspace-english-1440.png) · [放大后的时间刻度](docs/screenshots/workspace-zoomed-1440.png) · [对齐后的详细列表](docs/screenshots/workspace-list-aligned-1440.png) · [分组下拉菜单](docs/screenshots/tag-group-menu-1440.png) · [1024px 标签筛选](docs/screenshots/sidebar-tag-selected-1024.png) · [同刻照片分轨（真实应用）](docs/screenshots/photo-lanes-native.png) · [深色主题](docs/screenshots/workspace-dark-1440.png) · [1024px 详情抽屉](docs/screenshots/workspace-1024-detail.png)
+更多界面： [首页](docs/screenshots/home-1440.png) · [选中素材和标签](docs/screenshots/workspace-selected-1440.png) · [照片悬停预览](docs/screenshots/workspace-photo-hover-1440.png) · [Ctrl 拖框多选](docs/screenshots/workspace-marquee-1440.png) · [排序下拉菜单](docs/screenshots/workspace-sort-menu-1440.png) · [设置与英文界面](docs/screenshots/settings-english-1440.png) · [英文工作区](docs/screenshots/workspace-english-1440.png) · [放大后的时间刻度](docs/screenshots/workspace-zoomed-1440.png) · [对齐后的详细列表](docs/screenshots/workspace-list-aligned-1440.png) · [分组下拉菜单](docs/screenshots/tag-group-menu-1440.png) · [1024px 标签筛选](docs/screenshots/sidebar-tag-selected-1024.png) · [同刻照片分轨（真实应用）](docs/screenshots/photo-lanes-native.png) · [AI 整理预览](docs/screenshots/ai-review-1440.png) · [AI 服务设置](docs/screenshots/ai-settings-1440.png) · [AI 整理的英文界面](docs/screenshots/ai-review-english-1440.png) · [深色主题](docs/screenshots/workspace-dark-1440.png) · [1024px 详情抽屉](docs/screenshots/workspace-1024-detail.png)
 
 ## 从源码构建
 

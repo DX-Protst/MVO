@@ -7,6 +7,7 @@ mod scanner;
 mod snapshot;
 mod timeline;
 mod workspace;
+mod ai;
 
 use std::path::{Path, PathBuf};
 use std::collections::HashSet;
@@ -653,6 +654,13 @@ pub fn run() {
             open_workspace_folder,
             read_thumbnail,
             rebuild_thumbnail,
+            ai::get_ai_settings,
+            ai::save_ai_settings,
+            ai::clear_ai_api_key,
+            ai::test_ai_connection,
+            ai::analyze_ai_asset,
+            ai::set_asset_description,
+            ai::apply_ai_results,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Jingxu");

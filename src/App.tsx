@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 
 import { Toaster } from "./components/Primitives";
+import { AiAnalyzeDialog } from "./components/AiAnalyzeDialog";
+import { AiSettingsDialog } from "./components/AiSettingsDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { api } from "./lib/api";
 import { startDomTranslation } from "./lib/domI18n";
@@ -88,6 +90,8 @@ export default function App() {
       {view === "home" ? <HomeView /> : <WorkspaceView />}
       <Toaster />
       <SettingsDialog />
+      <AiSettingsDialog />
+      <AiAnalyzeDialog />
     </div>
   );
 }

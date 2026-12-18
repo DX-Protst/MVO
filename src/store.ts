@@ -3,6 +3,10 @@ import { create } from "zustand";
 import { api } from "./lib/api";
 import { getErrorMessage } from "./lib/format";
 import type {
+  AiApplyItem,
+  AiConnectionTest,
+  AiSettingsInput,
+  AiSettingsView,
   AssetFilters,
   Locale,
   MediaTypeFilter,
@@ -91,6 +95,9 @@ export interface AppStore {
   theme: ThemeMode;
   language: Locale;
   settingsOpen: boolean;
+  aiSettings: AiSettingsView | null;
+  aiSettingsOpen: boolean;
+  aiDialogOpen: boolean;
   filters: AssetFilters;
   sortDirection: SortDirection;
   viewMode: ViewMode;
@@ -119,6 +126,16 @@ export interface AppStore {
   setLanguage: (language: Locale) => void;
   openSettings: () => void;
   closeSettings: () => void;
+  openAiSettings: () => void;
+  closeAiSettings: () => void;
+  openAiDialog: () => void;
+  closeAiDialog: () => void;
+  loadAiSettings: () => Promise<void>;
+  saveAiSettings: (input: AiSettingsInput) => Promise<boolean>;
+  clearAiApiKey: (provider: string) => Promise<boolean>;
+  testAiConnection: () => Promise<AiConnectionTest>;
+  setAssetDescription: (assetId: string, description: string) => Promise<boolean>;
+  applyAiResults: (items: AiApplyItem[]) => Promise<boolean>;
   setViewMode: (mode: ViewMode) => void;
   setSortDirection: (direction: SortDirection) => void;
   toggleSortDirection: () => void;
@@ -198,6 +215,9 @@ export const useAppStore = create<AppStore>()((set, get) => {
     theme: storedTheme(),
     language: storedLanguage(),
     settingsOpen: false,
+    aiSettings: null,
+    aiSettingsOpen: false,
+    aiDialogOpen: false,
     filters: emptyFilters(),
     sortDirection: "desc",
     viewMode: storedViewMode(),
@@ -213,6 +233,7 @@ export const useAppStore = create<AppStore>()((set, get) => {
     scrollRequest: null,
 
     bootstrap: async () => {
+      void get().loadAiSettings();
       try {
         const [recents, current] = await Promise.all([
           api.listRecentProjects(),
@@ -276,6 +297,8 @@ export const useAppStore = create<AppStore>()((set, get) => {
           selectedIds: [],
           selectionAnchorId: null,
           inspectorOpen: false,
+          aiDialogOpen: false,
+          aiSettingsOpen: false,
           sidebarOpen: typeof window === "undefined" ? true : window.innerWidth >= 1180,
           scan: idleScan,
           scanQueued: false,
@@ -305,6 +328,8 @@ export const useAppStore = create<AppStore>()((set, get) => {
           selectedIds: [],
           selectionAnchorId: null,
           inspectorOpen: false,
+          aiDialogOpen: false,
+          aiSettingsOpen: false,
           scan: idleScan,
           scanQueued: false,
           tagBusy: false,
@@ -333,6 +358,8 @@ export const useAppStore = create<AppStore>()((set, get) => {
           scanQueued: false,
           filters: emptyFilters(),
           inspectorOpen: false,
+          aiDialogOpen: false,
+          aiSettingsOpen: false,
           sidebarOpen: typeof window === "undefined" ? true : window.innerWidth >= 1180,
           scrollRequest: null,
         });
@@ -430,6 +457,47 @@ export const useAppStore = create<AppStore>()((set, get) => {
     },
     openSettings: () => set({ settingsOpen: true }),
     closeSettings: () => set({ settingsOpen: false }),
+    openAiSettings: () => set({ settingsOpen: false, aiSettingsOpen: true }),
+    closeAiSettings: () => set({ aiSettingsOpen: false }),
+    openAiDialog: () => {
+      if (get().snapshot && get().selectedIds.length > 0) set({ aiDialogOpen: true });
+    },
+    closeAiDialog: () => set({ aiDialogOpen: false }),
+    loadAiSettings: async () => {
+      try {
+        set({ aiSettings: await api.getAiSettings() });
+      } catch (error) {
+        fail(error);
+      }
+    },
+    saveAiSettings: async (input) => {
+      try {
+        const aiSettings = await api.saveAiSettings(input);
+        set({ aiSettings });
+        get().pushToast("success", "AI 设置已保存");
+        return true;
+      } catch (error) {
+        fail(error);
+        return false;
+      }
+    },
+    clearAiApiKey: async (provider) => {
+      try {
+        await api.clearAiApiKey(provider);
+        const current = get().aiSettings;
+        if (current) set({ aiSettings: { ...current, apiKeyStored: false } });
+        get().pushToast("success", "已清除保存的 API Key");
+        return true;
+      } catch (error) {
+        fail(error);
+        return false;
+      }
+    },
+    testAiConnection: () => api.testAiConnection(),
+    setAssetDescription: (assetId, description) =>
+      applyMutation(() => api.setAssetDescription(assetId, description), "描述已保存"),
+    applyAiResults: (items) =>
+      applyMutation(() => api.applyAiResults(items), "已应用 AI 描述和标签"),
 
     setViewMode: (mode) => {
       window.localStorage.setItem("jingxu.view-mode", mode);

@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  Sparkles,
   Star,
   Tags,
   WifiOff,
@@ -270,17 +271,24 @@ function SingleInspector({ asset }: { asset: Asset }) {
   const rebuildThumbnail = useAppStore((state) => state.rebuildThumbnail);
   const toggleAssetFavorite = useAppStore((state) => state.toggleAssetFavorite);
   const renameAsset = useAppStore((state) => state.renameAsset);
+  const setAssetDescription = useAppStore((state) => state.setAssetDescription);
+  const openAiDialog = useAppStore((state) => state.openAiDialog);
   const scanning = useAppStore((state) => state.scan.running);
   const [rebuildingThumb, setRebuildingThumb] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState(asset.name);
   const [renameBusy, setRenameBusy] = useState(false);
   const [renameError, setRenameError] = useState<string | null>(null);
+  const [descriptionDraft, setDescriptionDraft] = useState(asset.description);
+  const [descriptionBusy, setDescriptionBusy] = useState(false);
   useEffect(() => {
     setRenaming(false);
     setRenameDraft(asset.name);
     setRenameError(null);
   }, [asset.id, asset.name]);
+  useEffect(() => {
+    setDescriptionDraft(asset.description);
+  }, [asset.id, asset.description]);
   if (!snapshot) return null;
   const tagMap = makeTagsById(snapshot.tags);
   const assigned = asset.tagIds
@@ -289,6 +297,15 @@ function SingleInspector({ asset }: { asset: Asset }) {
   const assignedSet = new Set(asset.tagIds);
   const sourceLabel = timeSourceLabel(asset.timeSource);
   const canOpen = asset.status === "ready";
+  const descriptionDirty = descriptionDraft.trim() !== asset.description;
+  const descriptionCount = Array.from(descriptionDraft).length;
+  const saveDescription = async () => {
+    if (descriptionBusy || !descriptionDirty) return;
+    setDescriptionBusy(true);
+    const ok = await setAssetDescription(asset.id, descriptionDraft);
+    setDescriptionBusy(false);
+    if (ok) setDescriptionDraft(descriptionDraft.trim());
+  };
   const submitRename = async () => {
     const trimmed = renameDraft.trim();
     if (!trimmed) {
@@ -479,6 +496,67 @@ function SingleInspector({ asset }: { asset: Asset }) {
           </p>
         </div>
       ) : null}
+
+      <section className="inspector-section description-section" aria-labelledby="inspector-description-heading">
+        <div className="inspector-section-heading">
+          <h4 id="inspector-description-heading">描述</h4>
+          {asset.descriptionSource !== "none" ? (
+            <span className={`description-source description-source-${asset.descriptionSource}`}>
+              {asset.descriptionSource === "ai" ? "AI 生成" : "手动编辑"}
+            </span>
+          ) : null}
+        </div>
+        <label className="sr-only" htmlFor={`asset-description-${asset.id}`}>
+          素材描述
+        </label>
+        <textarea
+          id={`asset-description-${asset.id}`}
+          className="description-input"
+          value={descriptionDraft}
+          onChange={(event) => setDescriptionDraft(Array.from(event.target.value).slice(0, 100).join(""))}
+          placeholder="用一句话记下画面或声音的内容，方便以后快速挑选重点。"
+          rows={3}
+          aria-describedby={`description-hint-${asset.id}`}
+          disabled={descriptionBusy}
+        />
+        <div className="description-footer">
+          <span id={`description-hint-${asset.id}`} className="description-count">
+            {descriptionCount}/100
+          </span>
+          <div className="description-actions">
+            <button
+              type="button"
+              className="button button-ghost button-compact"
+              onClick={openAiDialog}
+              disabled={asset.status !== "ready" || scanning}
+              title={asset.status === "ready" ? "用 AI 生成描述和标签" : "这个素材当前不可用"}
+            >
+              <Sparkles size={14} aria-hidden="true" />
+              AI 整理
+            </button>
+            {descriptionDirty ? (
+              <>
+                <button
+                  type="button"
+                  className="button button-ghost button-compact"
+                  onClick={() => setDescriptionDraft(asset.description)}
+                  disabled={descriptionBusy}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="button button-primary button-compact"
+                  onClick={() => void saveDescription()}
+                  disabled={descriptionBusy}
+                >
+                  {descriptionBusy ? "正在保存…" : "保存描述"}
+                </button>
+              </>
+            ) : null}
+          </div>
+        </div>
+      </section>
 
       <section className="inspector-section" aria-labelledby="inspector-tags-heading">
         <div className="inspector-section-heading">

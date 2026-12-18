@@ -1,4 +1,9 @@
 import type {
+  AiAnalysisResult,
+  AiApplyItem,
+  AiConnectionTest,
+  AiSettingsInput,
+  AiSettingsView,
   Asset,
   RecentProject,
   Tag,
@@ -153,6 +158,9 @@ function makeAssets(): Asset[] {
       videoCodec: seed.codec ?? (isInvalid ? null : mediaType === "audio" ? "aac" : mediaType === "photo" ? "jpeg" : "h264"),
       mediaType,
       isFavorite: seed.favorite ?? false,
+      description: "",
+      descriptionSource: "none",
+      descriptionUpdatedAtMs: null,
       status: seed.status ?? "ready",
       error: seed.error ?? null,
       thumbnailAvailable: seed.thumbnail ?? (seed.status !== "invalid" && mediaType !== "audio"),
@@ -206,6 +214,16 @@ let activeId: string | null = null;
 let idCounter = 100;
 const thumbnailCache = new Map<string, string | null>();
 export let mockCopiedIds: string[] = [];
+let mockAiSettings: AiSettingsView = {
+  mode: "local",
+  provider: "ollama",
+  baseUrl: "http://127.0.0.1:11434/v1",
+  visionModel: "qwen3-vl:4b",
+  audioModel: "",
+  outputLanguage: "zh-CN",
+  skipDescribed: true,
+  apiKeyStored: false,
+};
 
 const initialRecents = (): RecentProject[] => [
   { workspaceId: demoInfo.id, name: demoInfo.name, path: demoInfo.path, assetCount: 31, available: true, lastOpenedAtMs: T("2025-05-20T10:00:00+08:00") },
@@ -225,6 +243,16 @@ export function resetMockData(): void {
   idCounter = 100;
   thumbnailCache.clear();
   mockCopiedIds = [];
+  mockAiSettings = {
+    mode: "local",
+    provider: "ollama",
+    baseUrl: "http://127.0.0.1:11434/v1",
+    visionModel: "qwen3-vl:4b",
+    audioModel: "",
+    outputLanguage: "zh-CN",
+    skipDescribed: true,
+    apiKeyStored: false,
+  };
 }
 
 function snapshotFor(project: MockProject): WorkspaceSnapshot {
@@ -531,6 +559,129 @@ export const mockApi = {
     asset.thumbnailAvailable = true;
     asset.updatedAtMs = now();
     thumbnailCache.delete(id);
+    return snapshotFor(project);
+  },
+  async getAiSettings(): Promise<AiSettingsView> {
+    return { ...mockAiSettings };
+  },
+  async saveAiSettings(input: AiSettingsInput): Promise<AiSettingsView> {
+    const { apiKey, ...rest } = input;
+    mockAiSettings = {
+      ...rest,
+      apiKeyStored: mockAiSettings.apiKeyStored || Boolean(apiKey?.trim()),
+    };
+    return { ...mockAiSettings };
+  },
+  async clearAiApiKey(): Promise<void> {
+    mockAiSettings.apiKeyStored = false;
+  },
+  async testAiConnection(): Promise<AiConnectionTest> {
+    return { latencyMs: 42, model: mockAiSettings.visionModel };
+  },
+  async setAssetDescription(assetId: string, description: string): Promise<WorkspaceSnapshot> {
+    const project = requireActive();
+    const asset = project.assets.find((item) => item.id === assetId);
+    if (!asset) throw new Error("要编辑描述的素材已不存在。");
+    const trimmed = description.trim();
+    if ([...trimmed].length > 100) throw new Error("描述最多 100 个字。");
+    asset.description = trimmed;
+    asset.descriptionSource = trimmed ? "manual" : "none";
+    asset.descriptionUpdatedAtMs = now();
+    return snapshotFor(project);
+  },
+  async analyzeAiAsset(assetId: string): Promise<AiAnalysisResult> {
+    const project = requireActive();
+    const asset = project.assets.find((item) => item.id === assetId);
+    if (!asset) throw new Error("所选素材已不存在。");
+    if (asset.status !== "ready") throw new Error("这个素材当前不可用或尚未完成扫描。");
+    const templates = {
+      video: {
+        description: "两名旅人沿海岸步道行走，远处是山海；镜头由远景推向中景，时长约 12 秒。",
+        groups: [
+          ["镜头类型", ["远景", "长镜头"]],
+          ["景色", ["山", "海"]],
+          ["人物", ["旅人"]],
+          ["素材用途", ["B-roll"]],
+        ] as [string, string[]][],
+      },
+      photo: {
+        description: "一位老人坐在湖边，背景是雪山和树林，画面为中景，光线平静。",
+        groups: [
+          ["景色", ["湖泊", "森林"]],
+          ["人物", ["老人"]],
+          ["素材用途", ["B-roll"]],
+        ] as [string, string[]][],
+      },
+      audio: {
+        description: "人物对话，主题是旅行计划；背景有鸟叫、风声和远处水声，属于自然环境音。",
+        groups: [
+          ["声音类型", ["人物对话", "环境音"]],
+          ["对话主题", ["旅行计划"]],
+          ["场景", ["鸟叫", "水声", "森林"]],
+        ] as [string, string[]][],
+      },
+    };
+    const template = templates[asset.mediaType];
+    const tags = template.groups.flatMap(([groupName, names]) =>
+      names.map((name) => {
+        const existing = project.tags.find((tag) => tag.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+        const group = project.groups.find((candidate) => candidate.name.toLocaleLowerCase() === groupName.toLocaleLowerCase());
+        const actualGroup = existing?.groupId
+          ? project.groups.find((candidate) => candidate.id === existing.groupId)
+          : group;
+        return {
+          name: existing?.name ?? name,
+          groupName: actualGroup?.name ?? groupName,
+          existingTagId: existing?.id ?? null,
+          existingGroupId: actualGroup?.id ?? null,
+          isNew: !existing,
+        };
+      }),
+    ).filter((tag) => !tag.existingTagId || !asset.tagIds.includes(tag.existingTagId));
+    const preview: string | null = asset.mediaType === "audio" ? null : await mockApi.readThumbnail(assetId);
+    const frameTimes = asset.mediaType === "video" ? [0.1, 0.35, 0.6, 0.85].map((f) => Math.round((asset.durationMs ?? 0) * f)) : [0];
+    const frames = preview
+      ? frameTimes.map((timestampMs) => ({ timestampMs, dataUrl: preview }))
+      : [];
+    return {
+      assetId,
+      mediaType: asset.mediaType,
+      description: template.description,
+      descriptionTruncated: false,
+      tags,
+      frames,
+    };
+  },
+  async applyAiResults(items: AiApplyItem[]): Promise<WorkspaceSnapshot> {
+    const project = requireActive();
+    const colors = ["#0d9488", "#2563eb", "#d97706", "#7c3aed"];
+    for (const item of items) {
+      const asset = project.assets.find((candidate) => candidate.id === item.assetId);
+      if (!asset) throw new Error("要应用 AI 结果的素材已不存在。");
+      if (item.description !== undefined && item.description !== null) {
+        asset.description = item.description.trim();
+        asset.descriptionSource = asset.description ? "ai" : "none";
+        asset.descriptionUpdatedAtMs = now();
+      }
+      for (const tag of item.tags) {
+        const name = tag.name.trim();
+        if (!name) continue;
+        let existing = project.tags.find((candidate) => candidate.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+        if (!existing) {
+          let group = tag.groupName
+            ? project.groups.find((candidate) => candidate.name.toLocaleLowerCase() === tag.groupName.toLocaleLowerCase())
+            : undefined;
+          if (!group && tag.groupName) {
+            group = { id: `g-ai-${idCounter++}`, name: tag.groupName, color: colors[idCounter % colors.length], createdAtMs: now() };
+            project.groups.push(group);
+          }
+          existing = { id: `t-ai-${idCounter++}`, groupId: group?.id ?? null, name, color: colors[idCounter % colors.length], createdAtMs: now() };
+          project.tags.push(existing);
+        }
+        if (!asset.tagIds.includes(existing.id)) asset.tagIds.push(existing.id);
+      }
+      asset.updatedAtMs = now();
+    }
     return snapshotFor(project);
   },
 };

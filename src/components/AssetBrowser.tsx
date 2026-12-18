@@ -16,6 +16,7 @@ import {
   RefreshCw,
   Search,
   SearchX,
+  Sparkles,
   Square,
   Star,
   WifiOff,
@@ -601,6 +602,7 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
   const openAsset = useAppStore((state) => state.openAsset);
   const toggleAssetFavorite = useAppStore((state) => state.toggleAssetFavorite);
   const copySelectedAssets = useAppStore((state) => state.copySelectedAssets);
+  const openAiDialog = useAppStore((state) => state.openAiDialog);
   const pushToast = useAppStore((state) => state.pushToast);
   const [copying, setCopying] = useState(false);
 
@@ -740,7 +742,7 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
             type="search"
             value={filters.query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="搜索文件名或路径"
+            placeholder="搜索文件名、路径或描述"
             aria-label="搜索素材"
             autoComplete="off"
             spellCheck={false}
@@ -819,6 +821,14 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
             <Check size={14} aria-hidden="true" />
             已选择 {selectedIds.length} 条素材
           </span>
+          <button
+            type="button"
+            className="button button-secondary button-compact selection-ai"
+            onClick={openAiDialog}
+          >
+            <Sparkles size={14} aria-hidden="true" />
+            AI 整理
+          </button>
           <button
             type="button"
             className="button button-secondary button-compact selection-copy"

@@ -3,6 +3,11 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 
 import type {
+  AiAnalysisResult,
+  AiApplyItem,
+  AiConnectionTest,
+  AiSettingsInput,
+  AiSettingsView,
   RecentProject,
   ScanProgress,
   TagGroupInput,
@@ -39,6 +44,13 @@ export interface JingxuApi {
   openWorkspaceFolder(): Promise<void>;
   readThumbnail(assetId: string): Promise<string | null>;
   rebuildThumbnail(id: string): Promise<WorkspaceSnapshot>;
+  getAiSettings(): Promise<AiSettingsView>;
+  saveAiSettings(input: AiSettingsInput): Promise<AiSettingsView>;
+  clearAiApiKey(provider: string): Promise<void>;
+  testAiConnection(): Promise<AiConnectionTest>;
+  analyzeAiAsset(assetId: string): Promise<AiAnalysisResult>;
+  setAssetDescription(assetId: string, description: string): Promise<WorkspaceSnapshot>;
+  applyAiResults(items: AiApplyItem[]): Promise<WorkspaceSnapshot>;
   chooseDirectory(title?: string): Promise<string | null>;
   subscribeScanProgress(handler: (progress: ScanProgress) => void): Promise<UnlistenFn>;
   subscribeWorkspaceChanges(handler: (event: WorkspaceChangedEvent) => void): Promise<UnlistenFn>;
@@ -72,6 +84,14 @@ const tauriApi: JingxuApi = {
   openWorkspaceFolder: () => invoke("open_workspace_folder"),
   readThumbnail: (assetId) => invoke("read_thumbnail", { assetId }),
   rebuildThumbnail: (id) => invoke("rebuild_thumbnail", { id }),
+  getAiSettings: () => invoke("get_ai_settings"),
+  saveAiSettings: (input) => invoke("save_ai_settings", { input }),
+  clearAiApiKey: (provider) => invoke("clear_ai_api_key", { provider }),
+  testAiConnection: () => invoke("test_ai_connection"),
+  analyzeAiAsset: (assetId) => invoke("analyze_ai_asset", { assetId }),
+  setAssetDescription: (assetId, description) =>
+    invoke("set_asset_description", { assetId, description }),
+  applyAiResults: (items) => invoke("apply_ai_results", { items }),
   chooseDirectory: async (title = "选择文件夹") => {
     const selected = await openDialog({
       directory: true,
