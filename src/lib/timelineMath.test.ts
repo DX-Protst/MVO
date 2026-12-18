@@ -17,6 +17,7 @@ import {
 function asset(start: number | null, duration: number | null): Asset {
   return {
     id: `${start}:${duration}`,
+    fingerprint: `fp-${start}:${duration}`,
     relativePath: "x.mp4",
     name: "x.mp4",
     folder: "",

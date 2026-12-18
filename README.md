@@ -4,11 +4,21 @@ MVO（Multiple Video Organizer）是一个本地优先、轻量化的桌面视�
 
 **技术栈：** Tauri 2 · Rust · React 19 · TypeScript · SQLite  
 **目标平台：** Windows 10/11 x64、macOS 12+（Intel / Apple Silicon）  
-**当前版本：** 0.3.0
+**当前版本：** 0.4.0
 
 ![MVO 工作区](docs/screenshots/workspace-1440.png)
 
 > 截图使用软件内置的浏览器演示数据，便于在不开 Tauri 的情况下检查界面；真实应用直接读取工作区里的视频文件。
+
+## 0.4.0 更新
+
+- **内置本地模型加载器**：AI 服务中新增“内置本地模型”，推荐 Qwen3.5 4B（视觉/视频）和 Whisper Base（音频转写）。点击“下载推荐模型”下载完整套件；检测到下载完成后，再点击“加载模型并开始使用”即可。模型会自动注册为当前 AI 引擎，不需要填写 Base URL、模型名或 API Key。
+- **硬件自动适配**：通过 Foundry Local SDK 的 WinML 执行提供器优先使用当前电脑可用的 NPU/GPU，找不到时回退 CPU。模型与运行时留在软件的本地数据目录，不写进工作区；卸载/重装不会删除已下载模型。
+- **远程工作区（服务端 / 客户端）**：起始页和顶栏均有“连接远程工作区”入口。服务端启动监听端口后，会显示待处理请求的 IP、主机名、系统和版本，必须点击“同意”客户端才能读取信息或申请合并。客户端经同意后每 30 秒自动同步，可点“立即同步”；“申请合并本机信息”需要服务端再次同意后才会发送。
+- **只同步素材信息**：不同步任何视频、照片、音频文件。服务端按素材内容指纹 + 文件大小与本地及已连接客户端去重，只接受不重复的记录；客户端时间轴会以只读样式显示其他电脑上的素材，远程记录不进入本机数据库，也不会被本机标签操作修改。
+- **信息与更新页**：新增版本信息、作者 GodWen、GitHub 仓库和 YouTube / X / bilibili / Gmail 平台图标链接。可手动“检查更新”，也可打开“每次启动时自动检查更新”。
+- **原地自动更新**：检测到 GitHub 新版本后可下载安装包，校验 SHA-256，在原安装位置静默安装并自动重启 MVO。升级保留工作区、设置、API Key 和已下载模型。
+- **中英文与可访问性**：内置模型、远程工作区、信息与更新及更新进度全部提供英文界面；新增对话框在 1024×720 无横向溢出，无原生 `<select>`。
 
 ## 0.3.0 更新
 
@@ -83,7 +93,7 @@ MVO（Multiple Video Organizer）是一个本地优先、轻量化的桌面视�
 
 Windows 安装包在发布目录中：
 
-`release/MVO_0.3.0_x64-setup.exe`
+`release/MVO_0.4.0_x64-setup.exe`
 
 同一安装包也位于 Tauri 默认输出目录 `src-tauri/target/release/bundle/nsis/`。`release/SHA256SUMS.txt` 提供 SHA-256 校验值。
 
@@ -112,6 +122,25 @@ Windows 安装包在发布目录中：
 - 设置 → “AI 服务” → “配置 AI 服务”。本地服务选择 Ollama / LM Studio / Foundry Local（或填写自己的本地 OpenAI 兼容地址）；云端可直接选择 OpenAI、Gemini、Claude、OpenRouter 或 DashScope，并填写 API Key 与模型名。也可以选择自定义提供方并填写 Base URL。
 - 常见做法：在 Ollama 中拉取 `qwen3-vl:4b` 后，本地地址填写 `http://127.0.0.1:11434/v1`，视觉模型填写 `qwen3-vl:4b`。需要音频分析时，请选择支持音频输入的模型（例如 Gemini 的多模态模型）；纯文本/仅图像模型会在开始前明确报错，不会悄悄发送给不支持的接口。
 - “跳过已有描述的素材”默认开启。云端请求在点击“开始分析”时才会调用提供方；本地模式下素材不会离开本机。API Key 仅保存在系统钥匙串。
+
+### 无需配置的本地模型
+
+- 设置 → “AI 服务” → “配置 AI 服务” → “本地 AI”。点击 **下载推荐模型**，等待 Qwen3.5 4B（约 3.1 GB，视觉/视频）和 Whisper Base（约 205 MB，音频转写）下载完成；按钮会变成 **加载模型并开始使用**，点击后即可直接使用，不需要填写接口地址、模型名或 API Key。
+- 模型通过 Foundry Local 在本机运行，自动尝试注册 NPU/GPU 执行提供器；当前机器没有合适加速器时回退 CPU。内置模型是否支持某台电脑，取决于 Foundry Local 提供的运行时与模型版本。
+- 音频处理先用 Whisper 把完整录音转成文字，再用本地视觉模型生成描述和标签；它不会直接“听”非语言环境音，因此对纯环境音的判断可能保守，必要时请改用支持音频输入的自定义提供方或云端模型。
+- 下载的模型位于应用数据目录的 `builtin-ai` 下，不在工作区、也不会被更新卸载流程清除。
+
+### 远程工作区
+
+- 起始页或工作区顶栏的“连接远程工作区” → 选择“作为服务端”。填写监听端口并启动，把显示的局域网地址和端口告诉客户端。客户端连接时，服务端会显示 IP、主机名、操作系统和版本，点击 **同意** 后才会发回素材信息；客户端申请合并时同样需要再次同意或拒绝。
+- 客户端选择“作为客户端”，填写服务端 IP/主机名与端口并连接。同意后会自动同步并在时间轴上只读显示远程素材；点击 **立即同步** 可马上重新拉取，点击 **申请合并本机信息** 会把本机独有的标签、描述、拍摄时间等信息提交给服务端审核合并。每 30 秒自动同步一次。
+- 只传素材信息，不传文件。服务端会对本地和已连接客户端的记录按内容指纹 + 大小去重；相同素材不重复同步。远程素材不会混入本机素材数据库，也不会被本地标签编辑操作改动。服务端数据保存在本次应用中，关闭服务端后连接结束。
+
+### 信息与更新
+
+- 首页右上角的信息按钮或设置中的“信息与更新”可打开关于页：查看版本、作者 GodWen，以及 GitHub 仓库、YouTube、X、bilibili 和 Gmail 链接。
+- 在关于页可手动点击“检查更新”。打开“每次启动时自动检查更新”后，每次启动会访问 GitHub Releases；有 new version 时可选择“下载并安装，然后重启”，也可以暂时不更新。
+- 更新安装包下载到应用缓存并校验 SHA-256，随后在原安装位置静默安装并重启 MVO。工作区、设置和已下载模型会保留。
 
 ### 时间轴
 
@@ -146,7 +175,7 @@ React 前端使用 [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro
 
 该技能仅作为开发期工具，不进入桌面安装包，不增加运行时依赖。
 
-更多界面： [首页](docs/screenshots/home-1440.png) · [选中素材和标签](docs/screenshots/workspace-selected-1440.png) · [照片悬停预览](docs/screenshots/workspace-photo-hover-1440.png) · [Ctrl 拖框多选](docs/screenshots/workspace-marquee-1440.png) · [排序下拉菜单](docs/screenshots/workspace-sort-menu-1440.png) · [设置与英文界面](docs/screenshots/settings-english-1440.png) · [英文工作区](docs/screenshots/workspace-english-1440.png) · [放大后的时间刻度](docs/screenshots/workspace-zoomed-1440.png) · [对齐后的详细列表](docs/screenshots/workspace-list-aligned-1440.png) · [分组下拉菜单](docs/screenshots/tag-group-menu-1440.png) · [1024px 标签筛选](docs/screenshots/sidebar-tag-selected-1024.png) · [同刻照片分轨（真实应用）](docs/screenshots/photo-lanes-native.png) · [AI 整理预览](docs/screenshots/ai-review-1440.png) · [AI 服务设置](docs/screenshots/ai-settings-1440.png) · [AI 整理的英文界面](docs/screenshots/ai-review-english-1440.png) · [深色主题](docs/screenshots/workspace-dark-1440.png) · [1024px 详情抽屉](docs/screenshots/workspace-1024-detail.png)
+更多界面： [首页](docs/screenshots/home-1440.png) · [选中素材和标签](docs/screenshots/workspace-selected-1440.png) · [照片悬停预览](docs/screenshots/workspace-photo-hover-1440.png) · [Ctrl 拖框多选](docs/screenshots/workspace-marquee-1440.png) · [排序下拉菜单](docs/screenshots/workspace-sort-menu-1440.png) · [设置与英文界面](docs/screenshots/settings-english-1440.png) · [英文工作区](docs/screenshots/workspace-english-1440.png) · [放大后的时间刻度](docs/screenshots/workspace-zoomed-1440.png) · [对齐后的详细列表](docs/screenshots/workspace-list-aligned-1440.png) · [分组下拉菜单](docs/screenshots/tag-group-menu-1440.png) · [1024px 标签筛选](docs/screenshots/sidebar-tag-selected-1024.png) · [同刻照片分轨（真实应用）](docs/screenshots/photo-lanes-native.png) · [AI 整理预览](docs/screenshots/ai-review-1440.png) · [AI 服务设置](docs/screenshots/ai-settings-1440.png) · [AI 整理的英文界面](docs/screenshots/ai-review-english-1440.png) · [内置本地模型](docs/screenshots/v04-builtin-models-1440.png) · [远程工作区服务端](docs/screenshots/v04-remote-server-1440.png) · [信息与更新](docs/screenshots/v04-about-1440.png) · [远程工作区英文界面](docs/screenshots/v04-remote-english-1440.png) · [深色主题](docs/screenshots/workspace-dark-1440.png) · [1024px 详情抽屉](docs/screenshots/workspace-1024-detail.png)
 
 ## 从源码构建
 
@@ -197,6 +226,13 @@ macOS 构建需自行提供适配架构的 FFmpeg 静态构建。可使用 FFmpe
 ```
 
 ### 构建安装包
+
+内置本地模型使用 `foundry-local-sdk 2.5.0`。`.cargo/config.toml` 固定了对应的
+`FOUNDRY_LOCAL_RUNTIME_VERSION=2.5.0`；首次构建会从官方 NuGet 源获取约 48 MB 的
+Windows 运行时（含 ONNX Runtime/GenAI 和 WinML 依赖）。`src-tauri/build.rs` 会把
+它复制到 `src-tauri/resources/foundry-runtime/`（该目录是构建产物，已由其中的
+`.gitignore` 排除），随后由 Tauri bundler 打进安装包。模型权重不随安装包发布；
+用户在应用里点击下载后才保存到本机应用数据目录。
 
 ```bash
 # Windows x64（本仓库在 Windows 上验证的路径）

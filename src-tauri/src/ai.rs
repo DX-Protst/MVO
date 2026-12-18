@@ -196,7 +196,7 @@ fn settings_path(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|error| format!("无法定位 AI 设置目录：{error}"))
 }
 
-fn load_preferences(app: &AppHandle) -> AiPreferences {
+pub(crate) fn load_preferences(app: &AppHandle) -> AiPreferences {
     settings_path(app)
         .ok()
         .and_then(|path| std::fs::read_to_string(path).ok())
@@ -204,7 +204,7 @@ fn load_preferences(app: &AppHandle) -> AiPreferences {
         .unwrap_or_default()
 }
 
-fn save_preferences(app: &AppHandle, preferences: &AiPreferences) -> Result<(), String> {
+pub(crate) fn save_preferences(app: &AppHandle, preferences: &AiPreferences) -> Result<(), String> {
     let path = settings_path(app)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
@@ -265,6 +265,18 @@ fn validate_base_url(base_url: &str, mode: &str) -> Result<String, String> {
 }
 
 #[tauri::command]
+pub fn activate_builtin_preferences(app: AppHandle) -> Result<AiSettingsView, String> {
+    let mut preferences = load_preferences(&app);
+    preferences.mode = "local".to_string();
+    preferences.provider = "foundry-local".to_string();
+    preferences.base_url = "builtin://foundry-local".to_string();
+    preferences.vision_model = crate::local_models::VISION_ALIAS.to_string();
+    preferences.audio_model = crate::local_models::AUDIO_ALIAS.to_string();
+    save_preferences(&app, &preferences)?;
+    Ok(preferences.view())
+}
+
+#[tauri::command]
 pub fn get_ai_settings(app: AppHandle) -> Result<AiSettingsView, String> {
     Ok(load_preferences(&app).view())
 }
@@ -290,7 +302,14 @@ pub fn save_ai_settings(
     if !allowed.contains(&provider.as_str()) {
         return Err("不支持的 AI 提供方。".to_string());
     }
-    let base_url = validate_base_url(&input.base_url, mode)?;
+    let base_url = if provider == "foundry-local"
+        && mode == "local"
+        && input.base_url.trim() == "builtin://foundry-local"
+    {
+        "builtin://foundry-local".to_string()
+    } else {
+        validate_base_url(&input.base_url, mode)?
+    };
     if input.vision_model.trim().is_empty() && input.audio_model.trim().is_empty() {
         return Err("请至少填写一个视觉模型或音频模型。".to_string());
     }
@@ -330,12 +349,12 @@ pub fn clear_ai_api_key(provider: String) -> Result<(), String> {
 }
 
 #[derive(Debug, Clone)]
-struct ImageInput {
-    mime: String,
-    data: String,
+pub(crate) struct ImageInput {
+    pub(crate) mime: String,
+    pub(crate) data: String,
 }
 
-enum MediaInput {
+pub(crate) enum MediaInput {
     None,
     Images(Vec<ImageInput>),
     Audio { data: String, format: String, mime: String },
@@ -609,6 +628,10 @@ async fn call_model(
             return Err("请先在 AI 服务设置中填写音频模型。".to_string());
         }
         effective.vision_model = effective.audio_model.clone();
+    }
+    if preferences.provider == "foundry-local" {
+        return crate::local_models::complete_chat(system, user, media, max_tokens, json_output)
+            .await;
     }
     let api_key = if preferences.mode == "local" {
         stored_api_key(&preferences.provider)

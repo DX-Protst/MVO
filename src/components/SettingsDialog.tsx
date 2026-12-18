@@ -1,5 +1,6 @@
-import { Check, Languages, Monitor, Moon, Sun, Sparkles } from "lucide-react";
+import { Check, Info, Languages, Monitor, Moon, Sun, Sparkles } from "lucide-react";
 
+import packageJson from "../../package.json";
 import { useAppStore } from "../store";
 import type { Locale, ThemeMode } from "../types";
 import { DialogShell } from "./Primitives";
@@ -24,6 +25,7 @@ export function SettingsDialog() {
   const setLanguage = useAppStore((state) => state.setLanguage);
   const aiSettings = useAppStore((state) => state.aiSettings);
   const openAiSettings = useAppStore((state) => state.openAiSettings);
+  const openAbout = useAppStore((state) => state.openAbout);
   return (
     <DialogShell
       open={open}
@@ -120,6 +122,23 @@ export function SettingsDialog() {
             </span>
             <button type="button" className="button button-secondary button-compact" onClick={openAiSettings}>
               配置 AI 服务
+            </button>
+          </div>
+        </section>
+        <section className="settings-card settings-card-wide" aria-labelledby="settings-about-heading">
+          <div className="settings-card-heading">
+            <span className="settings-card-icon" aria-hidden="true">
+              <Info size={17} />
+            </span>
+            <div>
+              <h3 id="settings-about-heading">关于 MVO</h3>
+              <p>版本 {packageJson.version} · 作者 GodWen · 社交链接与版本更新。</p>
+            </div>
+          </div>
+          <div className="settings-ai-summary">
+            <span>MVO {packageJson.version}</span>
+            <button type="button" className="button button-secondary button-compact" onClick={openAbout}>
+              信息与更新
             </button>
           </div>
         </section>

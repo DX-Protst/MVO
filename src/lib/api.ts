@@ -8,11 +8,19 @@ import type {
   AiConnectionTest,
   AiSettingsInput,
   AiSettingsView,
+  BuiltinModelProgress,
+  BuiltinModelStatus,
   RecentProject,
+  RemoteMergeResult,
+  RemotePeerSnapshotView,
+  RemotePollResult,
+  RemoteServerView,
   ScanProgress,
   TagGroupInput,
   TagInput,
   UpdateAssetTagsInput,
+  UpdateCheck,
+  UpdateDownloadProgress,
   UpdateTagGroupInput,
   UpdateTagInput,
   WorkspaceChangedEvent,
@@ -51,6 +59,26 @@ export interface JingxuApi {
   analyzeAiAsset(assetId: string): Promise<AiAnalysisResult>;
   setAssetDescription(assetId: string, description: string): Promise<WorkspaceSnapshot>;
   applyAiResults(items: AiApplyItem[]): Promise<WorkspaceSnapshot>;
+  getBuiltinModelStatus(): Promise<BuiltinModelStatus>;
+  downloadBuiltinModels(): Promise<BuiltinModelStatus>;
+  loadBuiltinModels(): Promise<BuiltinModelStatus>;
+  unloadBuiltinModels(): Promise<void>;
+  subscribeBuiltinModelProgress(handler: (progress: BuiltinModelProgress) => void): Promise<UnlistenFn>;
+  checkForUpdates(): Promise<UpdateCheck>;
+  downloadUpdate(assetUrl: string, assetName: string, digest: string | null): Promise<string>;
+  installUpdateAndRestart(installerPath: string): Promise<void>;
+  subscribeUpdateProgress(handler: (progress: UpdateDownloadProgress) => void): Promise<UnlistenFn>;
+  openExternalUrl(url: string): Promise<void>;
+  startRemoteServer(port: number): Promise<RemoteServerView>;
+  stopRemoteServer(): Promise<RemoteServerView>;
+  getRemoteServerState(): Promise<RemoteServerView>;
+  approveRemoteRequest(id: string, accept: boolean): Promise<RemoteServerView>;
+  getRemotePeerSnapshots(): Promise<RemotePeerSnapshotView[]>;
+  remoteConnect(host: string, port: number): Promise<string>;
+  remotePollRequest(host: string, port: number, requestId: string): Promise<RemotePollResult>;
+  remoteFetchSnapshot(host: string, port: number, token: string): Promise<WorkspaceSnapshot>;
+  remoteRequestMerge(host: string, port: number, token: string): Promise<string>;
+  remotePushSnapshot(host: string, port: number, token: string, requestId: string): Promise<RemoteMergeResult>;
   chooseDirectory(title?: string): Promise<string | null>;
   subscribeScanProgress(handler: (progress: ScanProgress) => void): Promise<UnlistenFn>;
   subscribeWorkspaceChanges(handler: (event: WorkspaceChangedEvent) => void): Promise<UnlistenFn>;
@@ -92,6 +120,32 @@ const tauriApi: JingxuApi = {
   setAssetDescription: (assetId, description) =>
     invoke("set_asset_description", { assetId, description }),
   applyAiResults: (items) => invoke("apply_ai_results", { items }),
+  getBuiltinModelStatus: () => invoke("get_builtin_model_status"),
+  downloadBuiltinModels: () => invoke("download_builtin_models"),
+  loadBuiltinModels: () => invoke("load_builtin_models"),
+  unloadBuiltinModels: () => invoke("unload_builtin_models"),
+  subscribeBuiltinModelProgress: (handler) =>
+    listen<BuiltinModelProgress>("builtin-model-progress", (event) => handler(event.payload)),
+  checkForUpdates: () => invoke("check_for_updates"),
+  downloadUpdate: (assetUrl, assetName, digest) =>
+    invoke("download_update", { assetUrl, assetName, digest }),
+  installUpdateAndRestart: (installerPath) =>
+    invoke("install_update_and_restart", { installerPath }),
+  subscribeUpdateProgress: (handler) =>
+    listen<UpdateDownloadProgress>("update-download-progress", (event) => handler(event.payload)),
+  openExternalUrl: (url) => invoke("open_external_url", { url }),
+  startRemoteServer: (port) => invoke("start_remote_server", { port }),
+  stopRemoteServer: () => invoke("stop_remote_server"),
+  getRemoteServerState: () => invoke("get_remote_server_state"),
+  approveRemoteRequest: (id, accept) => invoke("approve_remote_request", { id, accept }),
+  getRemotePeerSnapshots: () => invoke("get_remote_peer_snapshots"),
+  remoteConnect: (host, port) => invoke("remote_connect", { host, port }),
+  remotePollRequest: (host, port, requestId) =>
+    invoke("remote_poll_request", { host, port, requestId }),
+  remoteFetchSnapshot: (host, port, token) => invoke("remote_fetch_snapshot", { host, port, token }),
+  remoteRequestMerge: (host, port, token) => invoke("remote_request_merge", { host, port, token }),
+  remotePushSnapshot: (host, port, token, requestId) =>
+    invoke("remote_push_snapshot", { host, port, token, requestId }),
   chooseDirectory: async (title = "选择文件夹") => {
     const selected = await openDialog({
       directory: true,
@@ -120,6 +174,8 @@ const browserApi: JingxuApi = {
   chooseDirectory: mockDirectory,
   subscribeScanProgress: async () => () => {},
   subscribeWorkspaceChanges: async () => () => {},
+  subscribeBuiltinModelProgress: async () => () => {},
+  subscribeUpdateProgress: async () => () => {},
 };
 
 export const api: JingxuApi = isTauriRuntime() ? tauriApi : browserApi;

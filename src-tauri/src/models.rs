@@ -10,7 +10,7 @@ pub struct WorkspaceInfo {
     pub last_scanned_at_ms: Option<i64>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TagGroupDto {
     pub id: String,
@@ -19,7 +19,7 @@ pub struct TagGroupDto {
     pub created_at_ms: i64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TagDto {
     pub id: String,
@@ -29,10 +29,11 @@ pub struct TagDto {
     pub created_at_ms: i64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AssetDto {
     pub id: String,
+    pub fingerprint: String,
     pub relative_path: String,
     pub name: String,
     pub folder: String,
@@ -59,7 +60,7 @@ pub struct AssetDto {
     pub updated_at_ms: i64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceSnapshot {
     pub workspace: WorkspaceInfo,

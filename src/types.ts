@@ -32,6 +32,7 @@ export interface Tag {
 
 export interface Asset {
   id: string;
+  fingerprint: string;
   relativePath: string;
   name: string;
   folder: string;
@@ -56,6 +57,7 @@ export interface Asset {
   tagIds: string[];
   laneIndex: number | null;
   updatedAtMs: number;
+  remote?: { peerId: string; hostname: string };
 }
 
 export interface WorkspaceSnapshot {
@@ -163,6 +165,98 @@ export interface AiApplyItem {
   assetId: string;
   description?: string | null;
   tags: AiApplyTag[];
+}
+
+export interface BuiltinModelInfo {
+  alias: string;
+  role: "vision" | "audio";
+  sizeMb: number | null;
+  cached: boolean;
+  loaded: boolean;
+  inputModalities: string;
+  task: string;
+}
+
+export interface BuiltinModelStatus {
+  engineAvailable: boolean;
+  message: string | null;
+  vision: BuiltinModelInfo;
+  audio: BuiltinModelInfo;
+  providers: string[];
+  active: boolean;
+}
+
+export interface BuiltinModelProgress {
+  model: string;
+  phase: string;
+  percent: number;
+}
+
+export interface UpdateCheck {
+  currentVersion: string;
+  latestVersion: string | null;
+  available: boolean;
+  releaseUrl: string | null;
+  notes: string | null;
+  assetName: string | null;
+  assetUrl: string | null;
+  assetSize: number | null;
+  digest: string | null;
+}
+
+export interface UpdateDownloadProgress {
+  percent: number;
+  message: string;
+}
+
+export interface RemoteRequestInfo {
+  id: string;
+  kind: "connect" | "merge";
+  clientId: string;
+  hostname: string;
+  os: string;
+  appVersion: string;
+  ip: string;
+  status: string;
+  requestedAtMs: number;
+}
+
+export interface RemoteClientInfo {
+  clientId: string;
+  hostname: string;
+  os: string;
+  appVersion: string;
+  ip: string;
+  approvedAtMs: number;
+  lastMergeAtMs: number | null;
+}
+
+export interface RemoteServerView {
+  running: boolean;
+  port: number | null;
+  hostname: string;
+  addresses: string[];
+  pending: RemoteRequestInfo[];
+  clients: RemoteClientInfo[];
+  revision: number;
+  lastActivityAtMs: number | null;
+}
+
+export interface RemotePeerSnapshotView {
+  peerId: string;
+  hostname: string;
+  snapshot: WorkspaceSnapshot;
+  receivedAtMs: number;
+}
+
+export interface RemotePollResult {
+  status: string;
+  token: string | null;
+}
+
+export interface RemoteMergeResult {
+  added: number;
+  skipped: number;
 }
 
 export interface AssetFilters {

@@ -10,8 +10,14 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { api } from "../lib/api";
 import { useAppStore } from "../store";
-import type { AiSettingsInput, AiSettingsView } from "../types";
+import type {
+  AiSettingsInput,
+  AiSettingsView,
+  BuiltinModelProgress,
+  BuiltinModelStatus,
+} from "../types";
 import { ConfirmDialog, DialogShell } from "./Primitives";
 
 type AiForm = Omit<AiSettingsInput, "apiKey">;
@@ -141,6 +147,7 @@ export function AiSettingsDialog() {
   const save = useAppStore((state) => state.saveAiSettings);
   const clearKey = useAppStore((state) => state.clearAiApiKey);
   const testConnection = useAppStore((state) => state.testAiConnection);
+  const loadAiSettings = useAppStore((state) => state.loadAiSettings);
   const [form, setForm] = useState<AiForm>(DEFAULT_FORM);
   const [apiKey, setApiKey] = useState("");
   const [dirty, setDirty] = useState(false);
@@ -148,6 +155,10 @@ export function AiSettingsDialog() {
   const [formError, setFormError] = useState<string | null>(null);
   const [status, setStatus] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
+  const [builtinStatus, setBuiltinStatus] = useState<BuiltinModelStatus | null>(null);
+  const [builtinError, setBuiltinError] = useState<string | null>(null);
+  const [builtinBusy, setBuiltinBusy] = useState<"download" | "load" | "unload" | null>(null);
+  const [builtinProgress, setBuiltinProgress] = useState<BuiltinModelProgress | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -160,6 +171,36 @@ export function AiSettingsDialog() {
     setDiscardOpen(false);
     // Only reset when the dialog opens; saving or testing must not discard the draft.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    let disposed = false;
+    let stopProgress: (() => void) | undefined;
+    setBuiltinStatus(null);
+    setBuiltinError(null);
+    setBuiltinBusy(null);
+    setBuiltinProgress(null);
+    void api
+      .getBuiltinModelStatus()
+      .then((status) => {
+        if (!disposed) setBuiltinStatus(status);
+      })
+      .catch((error) => {
+        if (!disposed) setBuiltinError(error instanceof Error ? error.message : String(error));
+      });
+    void api
+      .subscribeBuiltinModelProgress((progress) => {
+        if (!disposed) setBuiltinProgress(progress);
+      })
+      .then((stop) => {
+        if (disposed) stop();
+        else stopProgress = stop;
+      });
+    return () => {
+      disposed = true;
+      stopProgress?.();
+    };
   }, [open]);
 
   const providerOptions = useMemo(() => providersFor(form.mode), [form.mode]);
@@ -254,6 +295,54 @@ export function AiSettingsDialog() {
     if (ok) setStatus(null);
   };
 
+  const handleDownloadBuiltin = async () => {
+    if (builtinBusy) return;
+    setBuiltinBusy("download");
+    setBuiltinError(null);
+    setBuiltinProgress(null);
+    try {
+      setBuiltinStatus(await api.downloadBuiltinModels());
+    } catch (error) {
+      setBuiltinError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBuiltinBusy(null);
+      setBuiltinProgress(null);
+    }
+  };
+
+  const handleLoadBuiltin = async () => {
+    if (builtinBusy) return;
+    setBuiltinBusy("load");
+    setBuiltinError(null);
+    try {
+      setBuiltinStatus(await api.loadBuiltinModels());
+      await loadAiSettings();
+      const latest = useAppStore.getState().aiSettings;
+      if (latest) setForm(fromSettings(latest));
+      setDirty(false);
+      setApiKey("");
+      setStatus({ tone: "ok", text: "内置本地模型已加载，并已设为当前 AI 引擎。" });
+    } catch (error) {
+      setBuiltinError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBuiltinBusy(null);
+    }
+  };
+
+  const handleUnloadBuiltin = async () => {
+    if (builtinBusy) return;
+    setBuiltinBusy("unload");
+    setBuiltinError(null);
+    try {
+      await api.unloadBuiltinModels();
+      setBuiltinStatus(await api.getBuiltinModelStatus());
+    } catch (error) {
+      setBuiltinError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBuiltinBusy(null);
+    }
+  };
+
   const requestClose = () => {
     if (dirty && !busy) {
       setDiscardOpen(true);
@@ -261,6 +350,13 @@ export function AiSettingsDialog() {
     }
     close();
   };
+
+  const builtinAllCached = Boolean(
+    builtinStatus?.vision.cached && builtinStatus?.audio.cached,
+  );
+  const builtinActive = Boolean(builtinStatus?.active);
+  const builtinTotalMb =
+    (builtinStatus?.vision.sizeMb ?? 0) + (builtinStatus?.audio.sizeMb ?? 0);
 
   return (
     <>
@@ -322,6 +418,78 @@ export function AiSettingsDialog() {
             })}
           </div>
 
+          {form.mode === "local" ? (
+            <div className="builtin-model-card" aria-labelledby="builtin-model-heading">
+              <div className="builtin-model-heading">
+                <span className="ai-mode-icon" aria-hidden="true"><Sparkles size={19} /></span>
+                <div>
+                  <strong id="builtin-model-heading">内置本地模型</strong>
+                  <p>{`无需填写 API Key 或地址。推荐模型套件约 ${builtinTotalMb > 0 ? (builtinTotalMb / 1024).toFixed(1) : "3.3"} GB，自动使用当前电脑的 NPU、GPU 或 CPU。`}</p>
+                </div>
+                {builtinActive ? <span className="builtin-active-badge"><Check size={12} aria-hidden="true" />正在使用</span> : null}
+              </div>
+              {builtinError ? <p className="inline-error" role="alert">{builtinError}</p> : null}
+              {!builtinStatus && !builtinError ? (
+                <p className="builtin-model-loading"><LoaderCircle className="spin" size={15} aria-hidden="true" />正在检测本地模型引擎…</p>
+              ) : null}
+              {builtinStatus && !builtinStatus.engineAvailable ? (
+                <p className="builtin-model-loading">{builtinStatus.message ?? "内置模型引擎当前不可用。"}</p>
+              ) : null}
+              {builtinStatus?.engineAvailable ? (
+                <>
+                  <div className="builtin-model-list">
+                    <div>
+                      <span className="builtin-model-role">视觉 / 视频</span>
+                      <strong>Qwen3.5 4B</strong>
+                      <small>{builtinStatus.vision.sizeMb ? `${Math.round(builtinStatus.vision.sizeMb / 1024 * 10) / 10} GB` : "约 3.1 GB"} · {builtinStatus.vision.cached ? "已下载" : "未下载"}</small>
+                    </div>
+                    <div>
+                      <span className="builtin-model-role">音频转写</span>
+                      <strong>Whisper Base</strong>
+                      <small>{builtinStatus.audio.sizeMb ? `${Math.round(builtinStatus.audio.sizeMb)} MB` : "约 205 MB"} · {builtinStatus.audio.cached ? "已下载" : "未下载"}</small>
+                    </div>
+                  </div>
+                  {builtinStatus.providers.length > 0 ? (
+                    <p className="builtin-provider-note">已注册加速后端：{builtinStatus.providers.join("、")}</p>
+                  ) : null}
+                  {builtinBusy === "download" ? (
+                    <div className="builtin-progress" role="status">
+                      <div>
+                        <span>{builtinProgress?.model === "whisper-base" ? "正在下载 Whisper Base…" : "正在下载 Qwen3.5 4B…"}</span>
+                        <span>{Math.round(builtinProgress?.percent ?? 0)}%</span>
+                      </div>
+                      <div className="ai-progress-track" role="progressbar" aria-label="模型下载进度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(builtinProgress?.percent ?? 0)}>
+                        <span style={{ width: `${builtinProgress?.percent ?? 0}%` }} />
+                      </div>
+                    </div>
+                  ) : builtinBusy === "load" ? (
+                    <p className="builtin-model-loading"><LoaderCircle className="spin" size={15} aria-hidden="true" />正在加载模型到本机内存…加载完成后会自动设为当前 AI 引擎。</p>
+                  ) : (
+                    <div className="builtin-model-actions">
+                      {builtinActive ? (
+                        <button type="button" className="button button-secondary button-compact" onClick={() => void handleUnloadBuiltin()} disabled={Boolean(builtinBusy)}>
+                          {builtinBusy === "unload" ? "正在卸载…" : "卸载模型"}
+                        </button>
+                      ) : !builtinAllCached ? (
+                        <button type="button" className="button button-primary" onClick={() => void handleDownloadBuiltin()} disabled={Boolean(builtinBusy)}>
+                          <Sparkles size={15} aria-hidden="true" />
+                          下载推荐模型
+                        </button>
+                      ) : (
+                        <button type="button" className="button button-primary" onClick={() => void handleLoadBuiltin()} disabled={Boolean(builtinBusy)}>
+                          <Sparkles size={15} aria-hidden="true" />
+                          加载模型并开始使用
+                        </button>
+                      )}
+                      {!builtinAllCached && !builtinActive ? <span className="field-hint">下载完成后，再点击一次“加载模型并用”。</span> : null}
+                      {builtinAllCached && !builtinActive ? <span className="field-hint">模型已下载完成，可以一键加载。</span> : null}
+                    </div>
+                  )}
+                </>
+              ) : null}
+            </div>
+          ) : null}
+
           <div className="ai-form-grid">
             <div className="field-group">
               <label className="field-label" id="ai-provider-label">提供方</label>
@@ -353,7 +521,7 @@ export function AiSettingsDialog() {
               </DropdownMenu.Root>
               <p className="field-hint">
                 {form.provider === "foundry-local"
-                  ? "先启动 Foundry Local 的 OpenAI 兼容服务，再把它显示的本地地址 /v1 填入下方 Base URL。"
+                  ? "已启用内置模型加载器；加载成功后会自动填写引擎地址和模型。"
                   : form.mode === "local"
                     ? "需要在本机运行 Ollama、LM Studio 或兼容的 OpenAI 服务。不会向云端发送任何数据。"
                     : "云端请求由 MVO 后端直接发送；密钥不会出现在界面、日志或工作区文件中。"}

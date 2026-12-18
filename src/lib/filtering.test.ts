@@ -11,6 +11,7 @@ import {
 
 function asset(overrides: Partial<Asset> & Pick<Asset, "id" | "name">): Asset {
   return {
+    fingerprint: `fp-${overrides.id}`,
     relativePath: overrides.name,
     folder: "",
     fileSize: 1000,

@@ -4,6 +4,9 @@ import { Toaster } from "./components/Primitives";
 import { AiAnalyzeDialog } from "./components/AiAnalyzeDialog";
 import { AiSettingsDialog } from "./components/AiSettingsDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
+import { AboutDialog } from "./components/AboutDialog";
+import { RemoteDialog } from "./components/RemoteDialog";
+import { startRemoteTicker } from "./remoteStore";
 import { api } from "./lib/api";
 import { startDomTranslation } from "./lib/domI18n";
 import { useAppStore } from "./store";
@@ -31,6 +34,9 @@ export default function App() {
   const bootstrap = useAppStore((state) => state.bootstrap);
   const language = useAppStore((state) => state.language);
   const bootedRef = useRef(false);
+  const autoUpdateCheckedRef = useRef(false);
+  const autoUpdateCheck = useAppStore((state) => state.autoUpdateCheck);
+  const booting = useAppStore((state) => state.booting);
   useThemeEffect();
 
   useEffect(() => {
@@ -43,6 +49,14 @@ export default function App() {
     bootedRef.current = true;
     void bootstrap();
   }, [bootstrap]);
+
+  useEffect(() => {
+    if (booting || !autoUpdateCheck || autoUpdateCheckedRef.current) return;
+    autoUpdateCheckedRef.current = true;
+    void useAppStore.getState().checkForUpdates(false);
+  }, [booting, autoUpdateCheck]);
+
+  useEffect(() => startRemoteTicker(), []);
 
   useEffect(() => {
     let disposed = false;
@@ -92,6 +106,8 @@ export default function App() {
       <SettingsDialog />
       <AiSettingsDialog />
       <AiAnalyzeDialog />
+      <RemoteDialog />
+      <AboutDialog />
     </div>
   );
 }

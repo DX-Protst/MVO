@@ -13,3 +13,4 @@ src-tauri/binaries/*
 !src-tauri/binaries/.gitkeep
 src-tauri/*.db
 *.workspace-preview/
+release/*.exe

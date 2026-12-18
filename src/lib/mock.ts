@@ -4,6 +4,12 @@ import type {
   AiConnectionTest,
   AiSettingsInput,
   AiSettingsView,
+  BuiltinModelStatus,
+  RemoteMergeResult,
+  RemotePeerSnapshotView,
+  RemotePollResult,
+  RemoteServerView,
+  UpdateCheck,
   Asset,
   RecentProject,
   Tag,
@@ -143,6 +149,7 @@ function makeAssets(): Asset[] {
     const isInvalid = seed.status === "invalid";
     return {
       id: `asset-${String(index + 1).padStart(2, "0")}`,
+      fingerprint: `mock-fp-${String(index + 1).padStart(2, "0")}`,
       relativePath: `${seed.folder}/${seed.name}`,
       name: seed.name,
       folder: seed.folder,
@@ -224,6 +231,9 @@ let mockAiSettings: AiSettingsView = {
   skipDescribed: true,
   apiKeyStored: false,
 };
+let mockBuiltinDownloaded = false;
+let mockBuiltinLoaded = false;
+let mockServer: RemoteServerView | null = null;
 
 const initialRecents = (): RecentProject[] => [
   { workspaceId: demoInfo.id, name: demoInfo.name, path: demoInfo.path, assetCount: 31, available: true, lastOpenedAtMs: T("2025-05-20T10:00:00+08:00") },
@@ -253,6 +263,9 @@ export function resetMockData(): void {
     skipDescribed: true,
     apiKeyStored: false,
   };
+  mockBuiltinDownloaded = false;
+  mockBuiltinLoaded = false;
+  mockServer = null;
 }
 
 function snapshotFor(project: MockProject): WorkspaceSnapshot {
@@ -683,5 +696,79 @@ export const mockApi = {
       asset.updatedAtMs = now();
     }
     return snapshotFor(project);
+  },
+  async getBuiltinModelStatus(): Promise<BuiltinModelStatus> {
+    return {
+      engineAvailable: true,
+      message: null,
+      vision: { alias: "qwen3.5-4b", role: "vision", sizeMb: 3100, cached: mockBuiltinDownloaded, loaded: mockBuiltinLoaded, inputModalities: "text,image", task: "vision-language-chat" },
+      audio: { alias: "whisper-base", role: "audio", sizeMb: 205, cached: mockBuiltinDownloaded, loaded: mockBuiltinLoaded, inputModalities: "audio", task: "automatic-speech-recognition" },
+      providers: ["CPU"],
+      active: mockBuiltinLoaded,
+    };
+  },
+  async downloadBuiltinModels(): Promise<BuiltinModelStatus> {
+    mockBuiltinDownloaded = true;
+    return mockApi.getBuiltinModelStatus();
+  },
+  async loadBuiltinModels(): Promise<BuiltinModelStatus> {
+    if (!mockBuiltinDownloaded) throw new Error("推荐模型尚未下载完整。");
+    mockBuiltinLoaded = true;
+    mockAiSettings = {
+      ...mockAiSettings,
+      mode: "local",
+      provider: "foundry-local",
+      baseUrl: "builtin://foundry-local",
+      visionModel: "qwen3.5-4b",
+      audioModel: "whisper-base",
+    };
+    return mockApi.getBuiltinModelStatus();
+  },
+  async unloadBuiltinModels(): Promise<void> {
+    mockBuiltinLoaded = false;
+  },
+  async checkForUpdates(): Promise<UpdateCheck> {
+    return { currentVersion: "0.4.0", latestVersion: "0.4.0", available: false, releaseUrl: null, notes: null, assetName: null, assetUrl: null, assetSize: null, digest: null };
+  },
+  async downloadUpdate(): Promise<string> {
+    throw new Error("浏览器演示模式不会下载更新。");
+  },
+  async installUpdateAndRestart(): Promise<void> {
+    throw new Error("浏览器演示模式不会安装更新。");
+  },
+  async openExternalUrl(): Promise<void> {
+    throw new Error("浏览器演示模式不会打开外部链接。");
+  },
+  async startRemoteServer(port: number): Promise<RemoteServerView> {
+    mockServer = { running: true, port, hostname: "Browser demo", addresses: [`127.0.0.1:${port}`], pending: [], clients: [], revision: 0, lastActivityAtMs: null };
+    return mockServer;
+  },
+  async stopRemoteServer(): Promise<RemoteServerView> {
+    mockServer = null;
+    return { running: false, port: null, hostname: "Browser demo", addresses: [], pending: [], clients: [], revision: 0, lastActivityAtMs: null };
+  },
+  async getRemoteServerState(): Promise<RemoteServerView> {
+    return mockServer ?? { running: false, port: null, hostname: "Browser demo", addresses: [], pending: [], clients: [], revision: 0, lastActivityAtMs: null };
+  },
+  async approveRemoteRequest(): Promise<RemoteServerView> {
+    return mockApi.getRemoteServerState();
+  },
+  async getRemotePeerSnapshots(): Promise<RemotePeerSnapshotView[]> {
+    return [];
+  },
+  async remoteConnect(): Promise<string> {
+    throw new Error("浏览器演示模式不会连接远程服务器。");
+  },
+  async remotePollRequest(): Promise<RemotePollResult> {
+    return { status: "pending", token: null };
+  },
+  async remoteFetchSnapshot(): Promise<WorkspaceSnapshot> {
+    throw new Error("浏览器演示模式不会连接远程服务器。");
+  },
+  async remoteRequestMerge(): Promise<string> {
+    throw new Error("浏览器演示模式不会连接远程服务器。");
+  },
+  async remotePushSnapshot(): Promise<RemoteMergeResult> {
+    throw new Error("浏览器演示模式不会连接远程服务器。");
   },
 };

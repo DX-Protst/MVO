@@ -6,7 +6,7 @@
 
 | 检查 | 命令 | 结果 |
 | --- | --- | --- |
-| Rust 单元与集成测试 | `cargo test --manifest-path src-tauri/Cargo.toml` | 41 个测试通过 |
+| Rust 单元与集成测试 | `cargo test --manifest-path src-tauri/Cargo.toml` | 42 个测试通过 |
 | 前端单元测试 | `pnpm test` | 5 个测试文件、35 个测试通过 |
 | TypeScript 类型检查 | `pnpm exec tsc --noEmit` | 通过 |
 | 前端生产构建 | `pnpm build` | 通过 |
@@ -110,6 +110,14 @@ Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格�
 - 0.3.0 安装包静默安装成功，安装后的产品/文件版本为 `0.3.0`，首页标题为 `MVO · Multiple Video Organizer`，页脚显示 `MVO 0.3.0 · Multiple Video Organizer`，控制台无错误，随后卸载成功。
 - 说明：本次真实应用集成使用本地 mock 提供方验证协议与处理管线，未声称验证真实 Foundry Local/Ollama 的模型质量或 NPU 加速；正式模型质量需在目标机器上以选定模型复测。云端付费 API 也不在自动化测试中消耗额度。
 
+### 0.4.0 内置模型、远程工作区和更新功能验证
+
+- **前端/UI**：`scripts/ui-v04-check.mjs` 在 Chromium 中完成：首页打开“连接远程工作区” → 客户端/服务端切换 → 启动服务端 → 显示监听地址 → 停止；打开“信息与更新”检查五个作者链接（GitHub / YouTube / X / bilibili / Gmail）、版本 0.4.0、检查更新、自动检查开关写入 localStorage 并在重载后自动执行一次；打开“AI 服务” → 内置本地模型 → 模拟“下载推荐模型” → 按钮变为“加载模型并开始使用” → 加载后设置自动变为 `provider=foundry-local`、`baseUrl=builtin://foundry-local`、`visionModel=qwen3.5-4b`、`audioModel=whisper-base`；1024×720 下关于对话框左右 112/912、`scrollWidth==clientWidth`；控制台/页面错误为 0。新增对话框的英文扫描无遗留中文界面文案（跳过用户数据/示例标题）。
+- **内置模型引擎**：最终 Windows 0.4.0 release 及安装后的应用都能从资源目录发现内置 Foundry Local 引擎；`get_builtin_model_status` 返回 `engineAvailable=true`，目录中推荐视觉模型 `qwen3.5-4b`（3085 MB，text,image）与音频转写模型 `whisper-base`（205 MB，audio），初始均为未下载、未加载。`foundry_local.dll`、onnxruntime/GenAI DLL 与 Foundry runtime 已由构建脚本复制进 Tauri resources；安装后仍能正常初始化。由于下载约 3.3 GB，本次未实际执行完整模型下载/加载/推理，只验证了引擎初始化、模型目录与前端完整流程的 mock 状态。
+- **远程协议（真实 0.4.0 应用 + HTTP）**：应用内启动服务端（127.0.0.1:18124，同时显示局域网地址），`POST /api/connect` 后 `get_remote_server_state` 出现含客户端主机名 `TEST-CLIENT` 和 IP 的待处理请求；未经同意访问快照返回 401；同意后轮询返回 approved + 临时 token，客户端取得 1 项素材的快照。随后申请合并：未同意前 `POST /api/merge` 返回 403；同意后提交“服务端已有素材 + 1 项客户端独有素材”，返回 `{added:1, skipped:1}`，`get_remote_peer_snapshots` 只包含新增素材，未包含同指纹的重复项；重复使用已消费的合并同意再次提交返回 403，避免重放/循环。前端调用的 `remote_connect`、`remote_poll_request`、`remote_fetch_snapshot`、`remote_request_merge`、`remote_push_snapshot` Tauri 命令包装也完成了一次握手和合并流程。
+- **更新**：`is_newer` 单元测试通过；真实 release 调用 `check_for_updates` 成功读取 GitHub 的当前最新 Release（当时为 0.3.0，当前 0.4.0，因此 `available=false`），说明 GitHub API/降级检查链路可用。**未实际点击执行真实新版本的下载-静默安装-重启闭环**（本地上游不存在比 0.4.0 更新的公开 Release），只覆盖了下载文件名/URL 校验、SHA-256 校验函数和安装脚本逻辑；这是发布后需手工验证的一项。
+- 最终 0.4.0 安装包静默安装成功，产品/文件版本为 0.4.0，首页标题 `MVO · Multiple Video Organizer`，页脚 `MVO 0.4.0 · Multiple Video Organizer`；安装目录内可访问 Foundry 引擎，安装后卸载成功。
+
 ### 开发过程修复的实际问题
 
 - 初次实现后，浏览器 HMR/重载会让前端状态回到首页但 Rust 侧仍保持工作区；`bootstrap` 现在会调用 `current_snapshot` 恢复当前工作区，重启应用时仍照常显示首页和最近项目。
@@ -123,7 +131,7 @@ Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格�
 
 ## 可访问性与界面检查
 
-- 使用 `scripts/visual-check.mjs`、`interaction-check.mjs`、`responsive-check.mjs`、`feature-check.mjs`、`layout-check.mjs`、`ai-check.mjs`、`ai-i18n-check.mjs` 在 Chromium 中检查首页、工作区（网格、列表、多选、筛选、搜索、深色、1024px）以及照片/音频、收藏、重命名、复制、下拉菜单、照片悬停、Ctrl 多选、标签折叠/拖拽、列表对齐、素材拖出载荷、AI 整理与中英文切换。
+- 使用 `scripts/visual-check.mjs`、`interaction-check.mjs`、`responsive-check.mjs`、`feature-check.mjs`、`layout-check.mjs`、`ai-check.mjs`、`ai-i18n-check.mjs`、`ui-v04-check.mjs` 在 Chromium 中检查首页、工作区（网格、列表、多选、筛选、搜索、深色、1024px）以及照片/音频、收藏、重命名、复制、下拉菜单、照片悬停、Ctrl 多选、标签折叠/拖拽、列表对齐、素材拖出载荷、AI 整理、内置模型流程、远程工作区入口、信息与更新以及中英文切换。
 - `scripts/accessibility-check.mjs` 使用 axe-core 4.14.1 对 6 个界面状态检查 WCAG A/AA：除时间轴极小片段的目标尺寸规则外无违规。该规则适用 WCAG 2.5.8 的 Equivalent 例外，资源管理器提供完整的列表等价操作；详见 `docs/UI_DECISIONS.md`。
 - 真实 Tauri WebView2 的浏览器控制台和页面错误监听在主要流程中均为空。
 - 未自动启动系统默认播放器，以免在桌面上打开额外窗口；`open_asset` 使用跨平台的系统 shell-open 调用，并在缺失/无法识别时由后端返回错误。macOS 的 `open -R` 在文件管理器中定位的实现需要在 Mac 上做一次人工冒烟测试。
@@ -132,11 +140,11 @@ Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格�
 
 Windows 安装包构建后位于：
 
-`release/MVO_0.3.0_x64-setup.exe`
+`release/MVO_0.4.0_x64-setup.exe`
 
-同一文件位于 `src-tauri/target/release/bundle/nsis/MVO_0.3.0_x64-setup.exe`；`release/SHA256SUMS.txt` 记录了 SHA-256。最终安装包 SHA-256：`B6C8D47FA63E9CE22E3D35EA86395A2AA4AE2BE024FF46D1195D3D4997B52FCF`。
+同一文件位于 `src-tauri/target/release/bundle/nsis/MVO_0.4.0_x64-setup.exe`；`release/SHA256SUMS.txt` 记录了 SHA-256。最终安装包 SHA-256：`184C6003E0B85C66749DE9799B648FFF53748E6EA1C34155EF058E86C74ACBA6`。
 
-安装包包含应用可执行文件、FFmpeg/FFprobe 侧载工具、图标和许可资源。安装包体积约 88 MiB；运行时体积主要来自 FFmpeg/FFprobe，应用本身的逻辑和界面包不包含浏览器运行时（使用系统 WebView）。最终发布构建日志显示 NSIS 压缩后的安装包为 88.21 MiB（92,494,664 字节）。
+安装包包含应用可执行文件、FFmpeg/FFprobe 侧载工具、Foundry Local 运行时、图标和许可资源。安装包体积约 101 MiB；体积主要来自 FFmpeg/FFprobe 与本地模型运行时，不包含模型权重和浏览器运行时（使用系统 WebView）。最终发布构建日志显示 NSIS 压缩后的安装包为 100.55 MiB（105,431,727 字节）。
 
 ## 尚未验证 / 平台边界
 

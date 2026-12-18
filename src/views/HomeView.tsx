@@ -1,11 +1,13 @@
 import {
   ArrowRight,
   Clock3,
+  Cloud,
   Database,
   FolderOpen,
   FolderPlus,
   HardDrive,
   History,
+  Info,
   Layers3,
   MoreHorizontal,
   RefreshCw,
@@ -21,6 +23,7 @@ import { NewWorkspaceDialog } from "../components/WorkspaceDialogs";
 import { api, isTauriRuntime } from "../lib/api";
 import { formatRelativeTime, getErrorMessage } from "../lib/format";
 import { useAppStore } from "../store";
+import { useRemoteStore } from "../remoteStore";
 import type { RecentProject } from "../types";
 
 function ProjectMark() {
@@ -41,6 +44,8 @@ export function HomeView() {
   const pushToast = useAppStore((state) => state.pushToast);
   const [newWorkspaceOpen, setNewWorkspaceOpen] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const openRemoteDialog = useRemoteStore((state) => state.openDialog);
+  const openAbout = useAppStore((state) => state.openAbout);
 
   const chooseAndOpen = async (title: string) => {
     setChoosing(true);
@@ -77,6 +82,23 @@ export function HomeView() {
             <ShieldCheck size={14} aria-hidden="true" />
             本地离线使用
           </span>
+          <button
+            type="button"
+            className="button button-secondary button-compact"
+            onClick={() => openRemoteDialog("server")}
+          >
+            <Cloud size={14} aria-hidden="true" />
+            连接远程工作区
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="信息与更新"
+            title="信息与更新"
+            onClick={openAbout}
+          >
+            <Info size={17} aria-hidden="true" />
+          </button>
           <SettingsButton />
         </div>
       </header>

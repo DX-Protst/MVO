@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   CheckCircle2,
+  Cloud,
   FolderOpen,
   LoaderCircle,
   RefreshCw,
@@ -15,6 +16,7 @@ import { TimelinePanel } from "../components/TimelinePanel";
 import { visibleAssets } from "../lib/filtering";
 import { formatRelativeTime } from "../lib/format";
 import { useAppStore } from "../store";
+import { useRemoteStore } from "../remoteStore";
 
 export function WorkspaceView() {
   const snapshot = useAppStore((state) => state.snapshot);
@@ -27,6 +29,10 @@ export function WorkspaceView() {
   const openWorkspaceFolder = useAppStore((state) => state.openWorkspaceFolder);
   const closeInspector = useAppStore((state) => state.closeInspector);
   const pruneSelection = useAppStore((state) => state.pruneSelection);
+  const openRemoteDialog = useRemoteStore((state) => state.openDialog);
+  const remoteActive = useRemoteStore(
+    (state) => Boolean(state.server?.running) || state.client.status === "connected",
+  );
 
   const filtered = useMemo(
     () => (snapshot ? visibleAssets(snapshot, filters, sortDirection) : []),
@@ -106,6 +112,15 @@ export function WorkspaceView() {
         </div>
 
         <div className="topbar-actions">
+          <button
+            type="button"
+            className={`icon-button remote-topbar-button${remoteActive ? " is-active" : ""}`}
+            aria-label="连接远程工作区"
+            title="连接远程工作区"
+            onClick={() => openRemoteDialog("server")}
+          >
+            <Cloud size={17} aria-hidden="true" />
+          </button>
           <button
             type="button"
             className="button button-secondary button-compact topbar-folder-button"

@@ -19,6 +19,7 @@ import type {
   ThemeMode,
   UpdateTagGroupInput,
   UpdateTagInput,
+  UpdateCheck,
   ViewMode,
   WorkspaceSnapshot,
 } from "./types";
@@ -98,6 +99,13 @@ export interface AppStore {
   aiSettings: AiSettingsView | null;
   aiSettingsOpen: boolean;
   aiDialogOpen: boolean;
+  aboutOpen: boolean;
+  autoUpdateCheck: boolean;
+  updateStatus: "idle" | "checking" | "up-to-date" | "available" | "downloading" | "installing" | "error";
+  updateInfo: UpdateCheck | null;
+  updateError: string | null;
+  updateProgress: number;
+  updateMessage: string | null;
   filters: AssetFilters;
   sortDirection: SortDirection;
   viewMode: ViewMode;
@@ -130,6 +138,11 @@ export interface AppStore {
   closeAiSettings: () => void;
   openAiDialog: () => void;
   closeAiDialog: () => void;
+  openAbout: () => void;
+  closeAbout: () => void;
+  setAutoUpdateCheck: (enabled: boolean) => void;
+  checkForUpdates: (manual?: boolean) => Promise<void>;
+  downloadAndInstallUpdate: () => Promise<void>;
   loadAiSettings: () => Promise<void>;
   saveAiSettings: (input: AiSettingsInput) => Promise<boolean>;
   clearAiApiKey: (provider: string) => Promise<boolean>;
@@ -218,6 +231,13 @@ export const useAppStore = create<AppStore>()((set, get) => {
     aiSettings: null,
     aiSettingsOpen: false,
     aiDialogOpen: false,
+    aboutOpen: false,
+    autoUpdateCheck: typeof window !== "undefined" && window.localStorage.getItem("mvo.auto-update-check") === "1",
+    updateStatus: "idle",
+    updateInfo: null,
+    updateError: null,
+    updateProgress: 0,
+    updateMessage: null,
     filters: emptyFilters(),
     sortDirection: "desc",
     viewMode: storedViewMode(),
@@ -463,6 +483,50 @@ export const useAppStore = create<AppStore>()((set, get) => {
       if (get().snapshot && get().selectedIds.length > 0) set({ aiDialogOpen: true });
     },
     closeAiDialog: () => set({ aiDialogOpen: false }),
+    openAbout: () => set({ aboutOpen: true }),
+    closeAbout: () => set({ aboutOpen: false }),
+    setAutoUpdateCheck: (enabled) => {
+      window.localStorage.setItem("mvo.auto-update-check", enabled ? "1" : "0");
+      set({ autoUpdateCheck: enabled });
+    },
+    checkForUpdates: async (manual = false) => {
+      if (get().updateStatus === "checking" || get().updateStatus === "downloading" || get().updateStatus === "installing") return;
+      set({ updateStatus: "checking", updateError: null });
+      try {
+        const updateInfo = await api.checkForUpdates();
+        const available = updateInfo.available;
+        set({
+          updateInfo,
+          updateStatus: available ? "available" : "up-to-date",
+          aboutOpen: available ? true : get().aboutOpen,
+        });
+        if (manual && !available) get().pushToast("success", "当前已是最新版本");
+      } catch (error) {
+        const message = getErrorMessage(error);
+        set({ updateStatus: "error", updateError: message });
+        if (manual) get().pushToast("error", message);
+      }
+    },
+    downloadAndInstallUpdate: async () => {
+      const info = get().updateInfo;
+      if (!info?.available || !info.assetUrl || !info.assetName) return;
+      set({ updateStatus: "downloading", updateError: null, updateProgress: 5, updateMessage: "正在下载更新…" });
+      let unlisten: (() => void) | undefined;
+      try {
+        unlisten = await api.subscribeUpdateProgress((progress) => {
+          set({ updateProgress: progress.percent, updateMessage: progress.message });
+        });
+        const path = await api.downloadUpdate(info.assetUrl, info.assetName, info.digest);
+        set({ updateStatus: "installing", updateProgress: 100, updateMessage: "正在安装更新并重启 MVO…" });
+        unlisten?.();
+        await api.installUpdateAndRestart(path);
+      } catch (error) {
+        unlisten?.();
+        const message = getErrorMessage(error);
+        set({ updateStatus: "error", updateError: message, updateMessage: null });
+        get().pushToast("error", message);
+      }
+    },
     loadAiSettings: async () => {
       try {
         set({ aiSettings: await api.getAiSettings() });

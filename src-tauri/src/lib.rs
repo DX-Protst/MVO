@@ -8,6 +8,9 @@ mod snapshot;
 mod timeline;
 mod workspace;
 mod ai;
+mod local_models;
+mod remote;
+mod updates;
 
 use std::path::{Path, PathBuf};
 use std::collections::HashSet;
@@ -661,6 +664,25 @@ pub fn run() {
             ai::analyze_ai_asset,
             ai::set_asset_description,
             ai::apply_ai_results,
+            local_models::get_builtin_model_status,
+            local_models::download_builtin_models,
+            local_models::load_builtin_models,
+            local_models::unload_builtin_models,
+            ai::activate_builtin_preferences,
+            remote::start_remote_server,
+            remote::stop_remote_server,
+            remote::get_remote_server_state,
+            remote::approve_remote_request,
+            remote::get_remote_peer_snapshots,
+            remote::remote_connect,
+            remote::remote_poll_request,
+            remote::remote_fetch_snapshot,
+            remote::remote_request_merge,
+            remote::remote_push_snapshot,
+            updates::check_for_updates,
+            updates::download_update,
+            updates::install_update_and_restart,
+            updates::open_external_url,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Jingxu");

@@ -63,6 +63,7 @@ pub fn build_snapshot(
         };
         dtos.push(AssetDto {
             id: asset.id.clone(),
+            fingerprint: asset.fingerprint.clone(),
             relative_path: asset.rel_path.clone(),
             name,
             folder,

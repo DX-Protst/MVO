@@ -1,6 +1,7 @@
 import {
   ChevronLeft,
   ChevronRight,
+  Cloud,
   Clock3,
   Maximize2,
   MoveHorizontal,
@@ -22,6 +23,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { tagsById as makeTagsById, timelineEligible } from "../lib/filtering";
+import { buildRemoteOverlay } from "../lib/remote";
 import {
   formatDateTimeSeconds,
   formatDuration,
@@ -44,6 +46,7 @@ import {
   visibleTimeRange,
 } from "../lib/timelineMath";
 import { useAppStore } from "../store";
+import { useRemoteStore } from "../remoteStore";
 import type { Asset } from "../types";
 import { MediaKindIcon } from "./MediaKind";
 import { TagPill } from "./Primitives";
@@ -59,6 +62,11 @@ interface TimelinePanelProps {
 
 export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
   const snapshot = useAppStore((state) => state.snapshot);
+  const remoteClientSnapshot = useRemoteStore((state) => state.client.snapshot);
+  const remoteClientHost = useRemoteStore(
+    (state) => state.client.snapshot?.workspace.name ?? state.client.host,
+  );
+  const remoteServerPeers = useRemoteStore((state) => state.serverPeerSnapshots);
   const selectedIds = useAppStore((state) => state.selectedIds);
   const selectFromTimeline = useAppStore((state) => state.selectFromTimeline);
   const toggleSelection = useAppStore((state) => state.toggleSelection);
@@ -104,12 +112,28 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
     top: number;
   } | null>(null);
 
-  const assets = snapshot?.assets ?? [];
+  const remoteOverlay = useMemo(
+    () =>
+      buildRemoteOverlay(
+        snapshot,
+        remoteClientSnapshot,
+        remoteClientHost,
+        remoteServerPeers,
+      ),
+    [snapshot, remoteClientSnapshot, remoteClientHost, remoteServerPeers],
+  );
+  const assets = useMemo(
+    () => [...(snapshot?.assets ?? []), ...remoteOverlay.assets],
+    [snapshot?.assets, remoteOverlay.assets],
+  );
   const eligible = useMemo(() => assets.filter(timelineEligible), [assets]);
   const domain = useMemo(() => timelineDomain(eligible), [eligible]);
-  const tagMap = useMemo(() => makeTagsById(snapshot?.tags ?? []), [snapshot?.tags]);
+  const tagMap = useMemo(
+    () => makeTagsById([...(snapshot?.tags ?? []), ...remoteOverlay.tags]),
+    [snapshot?.tags, remoteOverlay.tags],
+  );
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
-  const laneCount = snapshot?.laneCount ?? 0;
+  const laneCount = remoteOverlay.laneCount;
 
   const viewWidth = viewport.width;
   const baseMsPerPixel = domain
@@ -179,7 +203,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
     const horizontalEnd = scroll.left + Math.max(viewport.width, 400) + 180;
     const result: { asset: Asset; x: number; width: number; lane: number }[] = [];
     for (const asset of eligible) {
-      if (!visibleIds.has(asset.id) || asset.laneIndex === null) continue;
+      if ((!asset.remote && !visibleIds.has(asset.id)) || asset.laneIndex === null) continue;
       const lane = asset.laneIndex;
       if (lane < startIndex || lane > endIndex) continue;
       const start = asset.captureTimeMs as number;
@@ -630,7 +654,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
   };
 
   const allClipsExist = eligible.length > 0;
-  const noVisibleClips = allClipsExist && eligible.every((asset) => !visibleIds.has(asset.id));
+  const noVisibleClips = allClipsExist && eligible.every((asset) => !asset.remote && !visibleIds.has(asset.id));
   const photoPreviewAsset = photoPreview
     ? assets.find((asset) => asset.id === photoPreview.assetId) ?? null
     : null;
@@ -895,6 +919,55 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                     : `${mediaTypeLabel(asset.mediaType)}，轨道 ${lane + 1}，${asset.name}，开始于 ${formatDateTimeSeconds(
                         time,
                       )}，时长 ${formatDuration(asset.durationMs)}${asset.isFavorite ? "，已收藏" : ""}`;
+                  if (asset.remote) {
+                    const remoteLabel = `远程（${asset.remote.hostname}）${label}`;
+                    const remoteTitle = `${asset.name}\n${formatDateTimeSeconds(time)} · ${formatDuration(
+                      asset.durationMs,
+                    )}\n${asset.remote.hostname}`;
+                    if (isPhoto) {
+                      return (
+                        <div
+                          key={asset.id}
+                          className="timeline-photo-marker is-remote"
+                          role="img"
+                          aria-label={remoteLabel}
+                          title={remoteTitle}
+                          style={{
+                            left: x - 14,
+                            top: timelineRowTop(lane) + (TIMELINE_ROW_HEIGHT - 28) / 2,
+                            width: 28,
+                            height: 28,
+                          }}
+                        >
+                          <Cloud size={14} aria-hidden="true" />
+                        </div>
+                      );
+                    }
+                    return (
+                      <div
+                        key={asset.id}
+                        className={`timeline-clip media-${asset.mediaType} is-remote`}
+                        role="img"
+                        aria-label={remoteLabel}
+                        title={remoteTitle}
+                        style={{ left: x, top: timelineRowTop(lane), width } as CSSProperties}
+                      >
+                        {width >= 46 ? (
+                          <>
+                            <span className="timeline-clip-kind">
+                              <Cloud size={11} aria-hidden="true" />
+                            </span>
+                            <span className="timeline-clip-name">{asset.name}</span>
+                            {width >= 142 ? (
+                              <span className="timeline-clip-duration">
+                                {formatDuration(asset.durationMs)}
+                              </span>
+                            ) : null}
+                          </>
+                        ) : null}
+                      </div>
+                    );
+                  }
                   if (isPhoto) {
                     const markerSize = 28;
                     const top =
