@@ -126,6 +126,13 @@ Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格�
 - **重启复测**：全新 0.4.1 进程、已有 CPU 模型缓存时，`get_builtin_model_status` 返回 `vision.sizeMb=3085 cached=true`、`audio.cached=true`；加载和识别均通过。0.4.0 缓存的 GPU 变体不会被选中、也不会被自动删除（升级后可手动清 `builtin-ai/models/Microsoft/qwen3.5-4b-generic-gpu-4` 释放约 4.2 GB）。
 - **集成副作用**：0.4.1 修复后内置模型的 `providers` 为 `[]`，界面不再声称使用 NPU/GPU 加速；AI 服务文案改为“使用 CPU 稳定推理，避免显卡驱动差异导致崩溃”。用户需在更新后重新点击“下载推荐模型”获取 CPU 版本（3.1 GB），加载后即可使用；Whisper 音频模型未变，但本次没有音频样本的实际转写复测。0.4.1 未重新执行远程、更新和 UI 完整回归，沿用 0.4.0 的结果；仅对 AI 服务文案做了 TypeScript 类型检查和前端单元测试。
 
+### 0.4.2 内置模型无法在提供方下拉框选中的修复
+
+- **复现**：在 0.4.1 上，已经加载 CPU 内置模型后，AI 服务里的提供方下拉框选择 `Foundry Local（本地）`，预设仍把 Base URL 设为空、视觉模型设为 `qwen3-vl-4b`、音频模型清空；这使已加载的配置失效。若之前保存过 Ollama（用户机器上的 `ai-settings.json` 为 `provider=ollama`），模型卡片只有“卸载模型”，界面上没有明确的入口切回已加载的内置模型。
+- **修复**：将 `foundry-local` 预设改为 `builtin://foundry-local`、`qwen3.5-4b`、`whisper-base`，显示名为“内置本地模型（Foundry Local）”；当内置模型已加载但表单选择的是其他提供方时，卡片显示“已加载”并显示“使用已加载的内置模型”主按钮（`handleUseBuiltin` 会保存并切换）；模式切换时优先保留 foundry；下载/加载 busy 时禁用“保存设置/测试连接”。另外保存的设置加载完成后会同步未修改的草稿，避免快速打开设置时残留默认 Ollama。
+- **真实 Tauri UI 验证（0.4.2）**：在已加载内置模型的状态下保存 Ollama 设置并重载页面；打开 AI 服务显示提供方 `Ollama（本地）`、卡片徽标“已加载”、按钮“使用已加载的内置模型”存在；点击后提供方为“内置本地模型（Foundry Local）”，后端 `provider=foundry-local`。再从下拉框选择 Ollama 后重新选择“内置本地模型（Foundry Local）”，表单为 `builtin://foundry-local` / `qwen3.5-4b` / `whisper-base`，不再出现空 Base URL。
+- 0.4.2 未改动模型推理实现与 0.4.1 的 CPU 模型路径；0.4.1 的真实视频推理、重启加载以及 0.4.0 的远程/更新/UI 验证继续作为历史记录保留。前端 35 项测试与 Rust 42 项测试重跑通过，TypeScript 类型检查通过。
+
 ### 开发过程修复的实际问题
 
 - 初次实现后，浏览器 HMR/重载会让前端状态回到首页但 Rust 侧仍保持工作区；`bootstrap` 现在会调用 `current_snapshot` 恢复当前工作区，重启应用时仍照常显示首页和最近项目。
@@ -148,11 +155,11 @@ Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格�
 
 Windows 安装包构建后位于：
 
-`release/MVO_0.4.1_x64-setup.exe`
+`release/MVO_0.4.2_x64-setup.exe`
 
-同一文件位于 `src-tauri/target/release/bundle/nsis/MVO_0.4.1_x64-setup.exe`；`release/SHA256SUMS.txt` 记录了 SHA-256。最终安装包 SHA-256：`0CD0B25CA520A351E09499C743E33B27C40E236817B1E1B9D6ACD190FDBDEDAB`。
+同一文件位于 `src-tauri/target/release/bundle/nsis/MVO_0.4.2_x64-setup.exe`；`release/SHA256SUMS.txt` 记录了 SHA-256。最终安装包 SHA-256：`F9892A1041DB4CA2FBCC23F75CC77CF8C37EF38540929CF7211200752A24D5D7`。
 
-安装包包含应用可执行文件、FFmpeg/FFprobe 侧载工具、Foundry Local 运行时、图标和许可资源。安装包体积约 101 MiB；体积主要来自 FFmpeg/FFprobe 与本地模型运行时，不包含模型权重和浏览器运行时（使用系统 WebView）。最终发布构建日志显示 NSIS 压缩后的安装包为 100.56 MiB（105,449,801 字节）。0.4.0 的远程、更新与 UI 验证记录保留在上一节，其安装包和校验值可在 GitHub Release v0.4.0 中查看。
+安装包包含应用可执行文件、FFmpeg/FFprobe 侧载工具、Foundry Local 运行时、图标和许可资源。安装包体积约 101 MiB；体积主要来自 FFmpeg/FFprobe 与本地模型运行时，不包含模型权重和浏览器运行时（使用系统 WebView）。最终发布构建日志显示 NSIS 压缩后的安装包为 100.54 MiB（105,422,600 字节）。0.4.0 的远程、更新与 UI 验证记录保留在上一节，其安装包和校验值可在 GitHub Release v0.4.0 中查看。
 
 ## 尚未验证 / 平台边界
 

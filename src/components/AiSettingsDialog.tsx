@@ -50,11 +50,11 @@ const PROVIDERS: ProviderPreset[] = [
   },
   {
     id: "foundry-local",
-    label: "Foundry Local（本地）",
+    label: "内置本地模型（Foundry Local）",
     mode: "local",
-    baseUrl: "",
-    visionModel: "qwen3-vl-4b",
-    audioModel: "",
+    baseUrl: "builtin://foundry-local",
+    visionModel: "qwen3.5-4b",
+    audioModel: "whisper-base",
   },
   {
     id: "openai",
@@ -157,7 +157,7 @@ export function AiSettingsDialog() {
   const [discardOpen, setDiscardOpen] = useState(false);
   const [builtinStatus, setBuiltinStatus] = useState<BuiltinModelStatus | null>(null);
   const [builtinError, setBuiltinError] = useState<string | null>(null);
-  const [builtinBusy, setBuiltinBusy] = useState<"download" | "load" | "unload" | null>(null);
+  const [builtinBusy, setBuiltinBusy] = useState<"download" | "load" | "unload" | "use" | null>(null);
   const [builtinProgress, setBuiltinProgress] = useState<BuiltinModelProgress | null>(null);
 
   useEffect(() => {
@@ -172,6 +172,11 @@ export function AiSettingsDialog() {
     // Only reset when the dialog opens; saving or testing must not discard the draft.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  useEffect(() => {
+    if (!open || dirty || !saved) return;
+    setForm(fromSettings(saved));
+  }, [open, saved, dirty]);
 
   useEffect(() => {
     if (!open) return;
@@ -218,7 +223,13 @@ export function AiSettingsDialog() {
 
   const selectMode = (mode: "local" | "cloud") => {
     if (mode === form.mode) return;
-    const preset = providersFor(mode)[0];
+    const preferBuiltin =
+      mode === "local" &&
+      (builtinStatus?.active ||
+        (saved?.mode === "local" && saved.provider === "foundry-local"));
+    const preset =
+      providersFor(mode).find((item) => preferBuiltin && item.id === "foundry-local") ??
+      providersFor(mode)[0];
     setForm((current) => ({
       ...current,
       mode,
@@ -329,6 +340,38 @@ export function AiSettingsDialog() {
     }
   };
 
+  const handleUseBuiltin = async () => {
+    if (builtinBusy || busy) return;
+    setBuiltinBusy("use");
+    setBuiltinError(null);
+    setFormError(null);
+    setStatus(null);
+    try {
+      const nextForm: AiForm = {
+        ...form,
+        mode: "local",
+        provider: "foundry-local",
+        baseUrl: "builtin://foundry-local",
+        visionModel: "qwen3.5-4b",
+        audioModel: "whisper-base",
+      };
+      const ok = await save({
+        ...nextForm,
+        apiKey: apiKey.trim() || undefined,
+      });
+      if (ok) {
+        setForm(nextForm);
+        setDirty(false);
+        setApiKey("");
+        setStatus({ tone: "ok", text: "已切换到已加载的内置本地模型。" });
+      }
+    } catch (error) {
+      setBuiltinError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBuiltinBusy(null);
+    }
+  };
+
   const handleUnloadBuiltin = async () => {
     if (builtinBusy) return;
     setBuiltinBusy("unload");
@@ -355,6 +398,8 @@ export function AiSettingsDialog() {
     builtinStatus?.vision.cached && builtinStatus?.audio.cached,
   );
   const builtinActive = Boolean(builtinStatus?.active);
+  const builtinInUse =
+    builtinActive && form.mode === "local" && form.provider === "foundry-local";
   const builtinTotalMb =
     (builtinStatus?.vision.sizeMb ?? 0) + (builtinStatus?.audio.sizeMb ?? 0);
 
@@ -377,7 +422,7 @@ export function AiSettingsDialog() {
               type="button"
               className="button button-secondary"
               onClick={() => void handleTest()}
-              disabled={Boolean(busy)}
+              disabled={Boolean(busy) || Boolean(builtinBusy)}
             >
               {busy === "testing" ? <LoaderCircle className="spin" size={15} aria-hidden="true" /> : <Sparkles size={15} aria-hidden="true" />}
               {dirty ? "保存并测试" : "测试连接"}
@@ -386,7 +431,7 @@ export function AiSettingsDialog() {
               type="button"
               className="button button-primary"
               onClick={() => void persist()}
-              disabled={Boolean(busy)}
+              disabled={Boolean(busy) || Boolean(builtinBusy)}
             >
               {busy === "saving" ? "正在保存…" : "保存设置"}
             </button>
@@ -426,7 +471,12 @@ export function AiSettingsDialog() {
                   <strong id="builtin-model-heading">内置本地模型</strong>
                   <p>{`无需填写 API Key 或地址。推荐模型套件约 ${builtinTotalMb > 0 ? (builtinTotalMb / 1024).toFixed(1) : "3.3"} GB，使用 CPU 稳定推理，避免显卡驱动差异导致崩溃。`}</p>
                 </div>
-                {builtinActive ? <span className="builtin-active-badge"><Check size={12} aria-hidden="true" />正在使用</span> : null}
+                {builtinActive ? (
+                  <span className="builtin-active-badge">
+                    <Check size={12} aria-hidden="true" />
+                    {builtinInUse ? "正在使用" : "已加载"}
+                  </span>
+                ) : null}
               </div>
               {builtinError ? <p className="inline-error" role="alert">{builtinError}</p> : null}
               {!builtinStatus && !builtinError ? (
@@ -467,9 +517,22 @@ export function AiSettingsDialog() {
                   ) : (
                     <div className="builtin-model-actions">
                       {builtinActive ? (
-                        <button type="button" className="button button-secondary button-compact" onClick={() => void handleUnloadBuiltin()} disabled={Boolean(builtinBusy)}>
-                          {builtinBusy === "unload" ? "正在卸载…" : "卸载模型"}
-                        </button>
+                        <>
+                          {!builtinInUse ? (
+                            <button
+                              type="button"
+                              className="button button-primary button-compact"
+                              onClick={() => void handleUseBuiltin()}
+                              disabled={Boolean(builtinBusy) || Boolean(busy)}
+                            >
+                              <Check size={14} aria-hidden="true" />
+                              {builtinBusy === "use" ? "正在启用…" : "使用已加载的内置模型"}
+                            </button>
+                          ) : null}
+                          <button type="button" className="button button-secondary button-compact" onClick={() => void handleUnloadBuiltin()} disabled={Boolean(builtinBusy) || Boolean(busy)}>
+                            {builtinBusy === "unload" ? "正在卸载…" : "卸载模型"}
+                          </button>
+                        </>
                       ) : !builtinAllCached ? (
                         <button type="button" className="button button-primary" onClick={() => void handleDownloadBuiltin()} disabled={Boolean(builtinBusy)}>
                           <Sparkles size={15} aria-hidden="true" />
@@ -483,6 +546,7 @@ export function AiSettingsDialog() {
                       )}
                       {!builtinAllCached && !builtinActive ? <span className="field-hint">下载完成后，再点击一次“加载模型并用”。</span> : null}
                       {builtinAllCached && !builtinActive ? <span className="field-hint">模型已下载完成，可以一键加载。</span> : null}
+                      {builtinActive && !builtinInUse ? <span className="field-hint">模型仍在内存中；点击“使用已加载的内置模型”即可切换。</span> : null}
                     </div>
                   )}
                 </>
