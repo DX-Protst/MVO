@@ -812,7 +812,13 @@ fn parse_ai_json(content: &str) -> Result<RawAiResult, String> {
         trimmed
     };
     serde_json::from_str::<RawAiResult>(body).map_err(|error| {
-        format!("AI 返回的内容不是有效的结构化结果：{}", error)
+        let preview: String = content.chars().take(600).collect();
+        format!(
+            "AI 返回的内容不是有效的结构化结果：{}（返回内容共 {} 字符，开头：{}）",
+            error,
+            content.chars().count(),
+            preview
+        )
     })
 }
 

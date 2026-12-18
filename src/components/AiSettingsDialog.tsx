@@ -424,7 +424,7 @@ export function AiSettingsDialog() {
                 <span className="ai-mode-icon" aria-hidden="true"><Sparkles size={19} /></span>
                 <div>
                   <strong id="builtin-model-heading">内置本地模型</strong>
-                  <p>{`无需填写 API Key 或地址。推荐模型套件约 ${builtinTotalMb > 0 ? (builtinTotalMb / 1024).toFixed(1) : "3.3"} GB，自动使用当前电脑的 NPU、GPU 或 CPU。`}</p>
+                  <p>{`无需填写 API Key 或地址。推荐模型套件约 ${builtinTotalMb > 0 ? (builtinTotalMb / 1024).toFixed(1) : "3.3"} GB，使用 CPU 稳定推理，避免显卡驱动差异导致崩溃。`}</p>
                 </div>
                 {builtinActive ? <span className="builtin-active-badge"><Check size={12} aria-hidden="true" />正在使用</span> : null}
               </div>

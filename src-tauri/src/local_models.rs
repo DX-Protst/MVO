@@ -3,9 +3,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use base64::Engine as _;
 use foundry_local_sdk::{
-    AudioSession, CatalogType, ChatCompletionRequestMessage, ChatCompletionRequestSystemMessage,
-    ChatCompletionRequestUserMessage, ChatResponseFormat, FoundryLocalConfig,
-    FoundryLocalManager, Item, Model,
+    AudioSession, Catalog, CatalogType, ChatCompletionRequestMessage,
+    ChatCompletionRequestSystemMessage, ChatCompletionRequestUserMessage, ChatResponseFormat,
+    FoundryLocalConfig, FoundryLocalManager, Item, Model,
 };
 use serde::Serialize;
 use serde_json::json;
@@ -156,6 +156,35 @@ fn fallback_info(alias: &str, role: &str) -> BuiltinModelInfo {
     }
 }
 
+fn model_provider(model: &Model) -> String {
+    model
+        .info()
+        .ok()
+        .and_then(|info| info.runtime)
+        .map(|runtime| runtime.execution_provider)
+        .unwrap_or_default()
+}
+
+/// Qwen3.5-4B has separate CPU and WebGPU artifacts in the Foundry catalog.
+/// The WebGPU artifact has been unstable through the WebGPU execution provider
+/// (native crashes during the first multimodal request), so the built-in
+/// one-click workflow intentionally selects the deterministic CPU artifact.
+async fn recommended_builtin_variant(
+    catalog: &Catalog,
+    alias: &str,
+) -> Result<Arc<Model>, String> {
+    let group = catalog
+        .get_model(alias)
+        .await
+        .map_err(|error| format!("找不到推荐模型 {alias}：{error}"))?;
+    for variant in group.variants() {
+        if model_provider(&variant).eq_ignore_ascii_case("CPUExecutionProvider") {
+            return Ok(variant);
+        }
+    }
+    Ok(group)
+}
+
 async fn status_for_manager(
     manager: &FoundryLocalManager,
     loaded_vision: bool,
@@ -178,7 +207,7 @@ async fn status_for_manager(
                 (VISION_ALIAS, &mut vision, loaded_vision),
                 (AUDIO_ALIAS, &mut audio, loaded_audio),
             ] {
-                match catalog.get_model(alias).await {
+                match recommended_builtin_variant(&catalog, alias).await {
                     Ok(model) => {
                         target.loaded = loaded;
                         if let Ok(info) = model.info() {
@@ -240,17 +269,11 @@ pub async fn get_builtin_model_status(app: AppHandle) -> Result<BuiltinModelStat
 #[tauri::command]
 pub async fn download_builtin_models(app: AppHandle) -> Result<BuiltinModelStatus, String> {
     let manager = ensure_manager(&app)?;
-    // Let Foundry Local register the best available execution provider (NPU,
-    // GPU, or CPU) before the model variants are selected.
-    let _ = manager.download_and_register_eps(None).await;
     let catalog = manager
         .get_catalog(CatalogType::Public)
         .map_err(|error| format!("无法读取本地模型目录：{error}"))?;
     for (alias, role) in [(VISION_ALIAS, "vision"), (AUDIO_ALIAS, "audio")] {
-        let model = catalog
-            .get_model(alias)
-            .await
-            .map_err(|error| format!("找不到推荐的本地模型 {alias}：{error}"))?;
+        let model = recommended_builtin_variant(&catalog, alias).await?;
         if model.is_cached().await.unwrap_or(false) {
             continue;
         }
@@ -303,14 +326,8 @@ pub async fn load_builtin_models(app: AppHandle) -> Result<BuiltinModelStatus, S
     let catalog = manager
         .get_catalog(CatalogType::Public)
         .map_err(|error| format!("无法读取本地模型目录：{error}"))?;
-    let vision = catalog
-        .get_model(VISION_ALIAS)
-        .await
-        .map_err(|error| format!("找不到视觉模型：{error}"))?;
-    let audio = catalog
-        .get_model(AUDIO_ALIAS)
-        .await
-        .map_err(|error| format!("找不到音频转写模型：{error}"))?;
+    let vision = recommended_builtin_variant(&catalog, VISION_ALIAS).await?;
+    let audio = recommended_builtin_variant(&catalog, AUDIO_ALIAS).await?;
     if !vision.is_cached().await.unwrap_or(false) || !audio.is_cached().await.unwrap_or(false) {
         return Err("推荐模型尚未下载完整，请先点击“下载推荐模型”。".to_string());
     }

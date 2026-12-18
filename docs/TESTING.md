@@ -118,6 +118,14 @@ Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格�
 - **更新**：`is_newer` 单元测试通过；真实 release 调用 `check_for_updates` 成功读取 GitHub 的当前最新 Release（当时为 0.3.0，当前 0.4.0，因此 `available=false`），说明 GitHub API/降级检查链路可用。**未实际点击执行真实新版本的下载-静默安装-重启闭环**（本地上游不存在比 0.4.0 更新的公开 Release），只覆盖了下载文件名/URL 校验、SHA-256 校验函数和安装脚本逻辑；这是发布后需手工验证的一项。
 - 最终 0.4.0 安装包静默安装成功，产品/文件版本为 0.4.0，首页标题 `MVO · Multiple Video Organizer`，页脚 `MVO 0.4.0 · Multiple Video Organizer`；安装目录内可访问 Foundry 引擎，安装后卸载成功。
 
+### 0.4.1 本地模型闪退 / 重启加载报错修复
+
+- **复现**：使用 0.4.0 已有下载缓存（`qwen3.5-4b-generic-gpu:4` 4185 MB、`openai-whisper-base-generic-cpu:3` 205 MB）在 Windows 11 复现。重启应用后 `load_builtin_models` 报 `model 'qwen3.5-4b-generic-gpu:4' requires WebGpuExecutionProvider which is not registered`；手动注册 `WebGpuExecutionProvider` 后能加载，但 `analyze_ai_asset` 在约 10.7 秒后崩溃，Windows Application Error 日志为 `jingxu.exe` 在 `VCRUNTIME140.dll` 中 `0xc0000005`（0x11431），此前用户日志还出现 `ntdll.dll` 的 `0xc0000374`。
+- **根因与修复**：Foundry Local Catalog 同时提供 `qwen3.5-4b-generic-cpu:3`（CPU，3085 MB）和 `qwen3.5-4b-generic-gpu:4`（WebGPU，4185 MB）。0.4.0 下载前调用 `download_and_register_eps(None)`，会自动下载/注册 WebGPU 等执行提供器；执行提供器注册只在进程内有效，重启后丢失；且该 WebGPU 变体在本机首次多模态请求中崩溃。0.4.1 的 `recommended_builtin_variant` 在所有下载、加载、状态接口中统一选择 CPU 变体，并删除 `download_and_register_eps` 调用。图片仍通过原始 CPU ChatClient（带 `response_format=json_object`）发送；这是一条已经真实跑通的路径。
+- **真实推理**：最终 0.4.1 release 用 62.3 秒、带 4 张关键帧的 MP4（用户测试工作区）执行 `analyze_ai_asset`：`load_builtin_models` 约 9.5 秒完成（`active=true`，`providers=[]`）；推理从 11:59:12 到 12:00:22 UTC（约 70 秒）成功返回 JSON，包含 49 字中文描述和 4 个标签建议（特写/镜头类型、女性/人物、戴帽子/人物、A-roll/素材用途）。无崩溃、无报错。CPU 用量约 426 秒、峰值工作集约 1.9 GB，符合笔记本 CPU 推理预期。
+- **重启复测**：全新 0.4.1 进程、已有 CPU 模型缓存时，`get_builtin_model_status` 返回 `vision.sizeMb=3085 cached=true`、`audio.cached=true`；加载和识别均通过。0.4.0 缓存的 GPU 变体不会被选中、也不会被自动删除（升级后可手动清 `builtin-ai/models/Microsoft/qwen3.5-4b-generic-gpu-4` 释放约 4.2 GB）。
+- **集成副作用**：0.4.1 修复后内置模型的 `providers` 为 `[]`，界面不再声称使用 NPU/GPU 加速；AI 服务文案改为“使用 CPU 稳定推理，避免显卡驱动差异导致崩溃”。用户需在更新后重新点击“下载推荐模型”获取 CPU 版本（3.1 GB），加载后即可使用；Whisper 音频模型未变，但本次没有音频样本的实际转写复测。0.4.1 未重新执行远程、更新和 UI 完整回归，沿用 0.4.0 的结果；仅对 AI 服务文案做了 TypeScript 类型检查和前端单元测试。
+
 ### 开发过程修复的实际问题
 
 - 初次实现后，浏览器 HMR/重载会让前端状态回到首页但 Rust 侧仍保持工作区；`bootstrap` 现在会调用 `current_snapshot` 恢复当前工作区，重启应用时仍照常显示首页和最近项目。
@@ -140,11 +148,11 @@ Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格�
 
 Windows 安装包构建后位于：
 
-`release/MVO_0.4.0_x64-setup.exe`
+`release/MVO_0.4.1_x64-setup.exe`
 
-同一文件位于 `src-tauri/target/release/bundle/nsis/MVO_0.4.0_x64-setup.exe`；`release/SHA256SUMS.txt` 记录了 SHA-256。最终安装包 SHA-256：`184C6003E0B85C66749DE9799B648FFF53748E6EA1C34155EF058E86C74ACBA6`。
+同一文件位于 `src-tauri/target/release/bundle/nsis/MVO_0.4.1_x64-setup.exe`；`release/SHA256SUMS.txt` 记录了 SHA-256。最终安装包 SHA-256：`0CD0B25CA520A351E09499C743E33B27C40E236817B1E1B9D6ACD190FDBDEDAB`。
 
-安装包包含应用可执行文件、FFmpeg/FFprobe 侧载工具、Foundry Local 运行时、图标和许可资源。安装包体积约 101 MiB；体积主要来自 FFmpeg/FFprobe 与本地模型运行时，不包含模型权重和浏览器运行时（使用系统 WebView）。最终发布构建日志显示 NSIS 压缩后的安装包为 100.55 MiB（105,431,727 字节）。
+安装包包含应用可执行文件、FFmpeg/FFprobe 侧载工具、Foundry Local 运行时、图标和许可资源。安装包体积约 101 MiB；体积主要来自 FFmpeg/FFprobe 与本地模型运行时，不包含模型权重和浏览器运行时（使用系统 WebView）。最终发布构建日志显示 NSIS 压缩后的安装包为 100.56 MiB（105,449,801 字节）。0.4.0 的远程、更新与 UI 验证记录保留在上一节，其安装包和校验值可在 GitHub Release v0.4.0 中查看。
 
 ## 尚未验证 / 平台边界
 

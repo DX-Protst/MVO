@@ -4,11 +4,19 @@ MVO（Multiple Video Organizer）是一个本地优先、轻量化的桌面视�
 
 **技术栈：** Tauri 2 · Rust · React 19 · TypeScript · SQLite  
 **目标平台：** Windows 10/11 x64、macOS 12+（Intel / Apple Silicon）  
-**当前版本：** 0.4.0
+**当前版本：** 0.4.1
 
 ![MVO 工作区](docs/screenshots/workspace-1440.png)
 
 > 截图使用软件内置的浏览器演示数据，便于在不开 Tauri 的情况下检查界面；真实应用直接读取工作区里的视频文件。
+
+## 0.4.1 修复
+
+- **修复本地模型识别时闪退**：0.4.0 在有多模态 GPU 的电脑上自动选择了 Qwen3.5 4B 的 WebGPU 变体；该变体在第一次带图片的推理请求中会在原生运行时崩溃（Windows 事件日志为 VCRUNTIME140 / ntdll 访问冲突）。
+- **修复重启后加载模型报错**：0.4.0 依赖 Foundry Local 的 WebGPU 执行提供器注册，但注册是进程内状态；重新打开应用后会报 `requires WebGpuExecutionProvider which is not registered`。0.4.1 不再走这个路径。
+- **改用稳定的 CPU 变体**：内置的 Qwen3.5 4B 推荐变体改为 `qwen3.5-4b-generic-cpu`（约 3.1 GB），不再先注册/下载多 GB 的 CUDA、TensorRT 或 WebGPU 运行时。音频仍使用 Whisper Base（约 205 MB）。
+- **实测结果**：使用 0.4.1 在 Windows 11 上加载 CPU 变体，并分析用户提供的 62 秒演讲视频（4 张关键帧），约 69 秒返回中文描述和 4 个标签建议，进程不崩溃、不报错。应用重启后也能直接再次加载已下载的 CPU 模型。
+- **升级提示**：已经在 0.4.0 下载过 GPU 版模型（4.2 GB）的用户，更新到 0.4.1 后请到 AI 服务再次点击“下载推荐模型”获取 CPU 版（3.1 GB），下载后点击“加载模型并开始使用”。旧 GPU 变体会留在应用数据目录但不再使用，可手动删除 `builtin-ai/models/Microsoft/qwen3.5-4b-generic-gpu-4` 释放空间。
 
 ## 0.4.0 更新
 
@@ -126,7 +134,7 @@ Windows 安装包在发布目录中：
 ### 无需配置的本地模型
 
 - 设置 → “AI 服务” → “配置 AI 服务” → “本地 AI”。点击 **下载推荐模型**，等待 Qwen3.5 4B（约 3.1 GB，视觉/视频）和 Whisper Base（约 205 MB，音频转写）下载完成；按钮会变成 **加载模型并开始使用**，点击后即可直接使用，不需要填写接口地址、模型名或 API Key。
-- 模型通过 Foundry Local 在本机运行，自动尝试注册 NPU/GPU 执行提供器；当前机器没有合适加速器时回退 CPU。内置模型是否支持某台电脑，取决于 Foundry Local 提供的运行时与模型版本。
+- 从 0.4.1 起，内置的 Qwen3.5 4B 固定使用兼容性更好的 CPU 变体，以避免不同 Windows 显卡驱动 / WebGPU 运行时导致 native 崩溃。模型通过 Foundry Local 在本机运行，不需要注册 NPU/GPU 执行提供器，也不会上传素材。
 - 音频处理先用 Whisper 把完整录音转成文字，再用本地视觉模型生成描述和标签；它不会直接“听”非语言环境音，因此对纯环境音的判断可能保守，必要时请改用支持音频输入的自定义提供方或云端模型。
 - 下载的模型位于应用数据目录的 `builtin-ai` 下，不在工作区、也不会被更新卸载流程清除。
 

@@ -697,7 +697,7 @@ extraDynamicRules.push(
   { pattern: /^已发送 (.+) 项，跳过 (.+) 项重复素材。$/, replacement: "Sent $1 items; skipped $2 duplicate items." },
   { pattern: /^服务端已合并 (.+) 项素材信息$/, replacement: "The host merged $1 media metadata records" },
   { pattern: /^已获取 (.+) 项素材信息；这些远程素材只用于显示，不会修改本机文件。$/, replacement: "Loaded metadata for $1 remote items. These are display-only and do not modify local files." },
-  { pattern: /^无需填写 API Key 或地址。推荐模型套件约 (.+) GB，自动使用当前电脑的 NPU、GPU 或 CPU。$/, replacement: "No API key or URL needed. The recommended bundle is about $1 GB and uses this computer's NPU, GPU or CPU automatically." },
+  { pattern: /^无需填写 API Key 或地址。推荐模型套件约 (.+) GB，使用 CPU 稳定推理，避免显卡驱动差异导致崩溃。$/, replacement: "No API key or URL needed. The recommended bundle is about $1 GB and runs on CPU for stability, avoiding graphics-driver crashes." },
   { pattern: /^内置本地模型已加载，并已设为当前 AI 引擎。$/, replacement: "The built-in local models are loaded and set as the active AI engine." },
   { pattern: /^已同意远程请求$/, replacement: "Approved remote request" },
   { pattern: /^版本 (.+) · 本地优先的素材整理与时间轴工作台$/, replacement: "Version $1 · Local-first media organization and timeline workspace" },
