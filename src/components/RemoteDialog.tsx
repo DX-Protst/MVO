@@ -306,7 +306,7 @@ export function RemoteDialog() {
                     </button>
                   </div>
                 </div>
-                <p className="field-hint">连接成功后会自动同步。合并只发送本机独有的素材信息，服务端会按内容指纹拒绝重复素材。</p>
+                <p className="field-hint">连接成功后会自动同步。合并只发送素材信息；内容相同（按指纹和大小）不会重复记录，只会把本机较新的描述或标签合并到服务端已有素材。</p>
                 {client.message ? <p className="inline-error" role="alert">{client.message}</p> : null}
                 {client.mergeMessage ? <p className="remote-merge-status" role="status">{client.mergeMessage}</p> : null}
               </>

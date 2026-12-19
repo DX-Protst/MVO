@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
 
+use crate::ai::{AiApplyItem, AiApplyTag};
 use crate::models::WorkspaceSnapshot;
 use crate::AppState;
 
@@ -84,6 +85,8 @@ struct ClientHello {
 #[serde(rename_all = "camelCase")]
 pub struct RemoteMergeResult {
     added: usize,
+    #[serde(default)]
+    updated: usize,
     skipped: usize,
 }
 
@@ -450,13 +453,112 @@ fn handle_request(app: AppHandle, mut stream: TcpStream, address: SocketAddr) {
                     }
                 }
             }
+            let local_by_key: HashMap<(String, i64), &crate::models::AssetDto> = local
+                .assets
+                .iter()
+                .map(|asset| ((asset.fingerprint.clone(), asset.file_size), asset))
+                .collect();
+            let remote_tags_by_id: HashMap<&str, &crate::models::TagDto> = payload
+                .snapshot
+                .tags
+                .iter()
+                .map(|tag| (tag.id.as_str(), tag))
+                .collect();
+            let remote_groups_by_id: HashMap<&str, &crate::models::TagGroupDto> = payload
+                .snapshot
+                .tag_groups
+                .iter()
+                .map(|group| (group.id.as_str(), group))
+                .collect();
+            let mut metadata_updates: Vec<AiApplyItem> = Vec::new();
+            let mut metadata_seen: HashSet<String> = HashSet::new();
             let mut accepted_assets = Vec::new();
             let mut skipped = 0usize;
             for asset in payload.snapshot.assets.clone() {
-                if seen.insert((asset.fingerprint.clone(), asset.file_size)) {
+                let key = (asset.fingerprint.clone(), asset.file_size);
+                if seen.insert(key.clone()) {
                     accepted_assets.push(asset);
+                    continue;
+                }
+                // Same content as a local server asset. Do not create a second
+                // copy; merge the client's non-file metadata into the existing
+                // local record so its description/tags also reach the server.
+                let Some(local_asset) = local_by_key.get(&key).copied() else {
+                    skipped += 1;
+                    continue;
+                };
+                if !metadata_seen.insert(local_asset.id.clone()) {
+                    skipped += 1;
+                    continue;
+                }
+                let incoming_description = asset.description.trim();
+                let local_description = local_asset.description.trim();
+                let incoming_updated = asset.description_updated_at_ms.unwrap_or(0);
+                let local_updated = local_asset.description_updated_at_ms.unwrap_or(0);
+                let description = if !incoming_description.is_empty()
+                    && incoming_description != local_description
+                    && (local_description.is_empty() || incoming_updated > local_updated)
+                    && incoming_description.chars().count() <= 100
+                {
+                    Some(incoming_description.to_string())
+                } else {
+                    None
+                };
+                let local_attached_names: HashSet<String> = local_asset
+                    .tag_ids
+                    .iter()
+                    .filter_map(|tag_id| local.tags.iter().find(|tag| &tag.id == tag_id))
+                    .map(|tag| tag.name.to_lowercase())
+                    .collect();
+                let mut incoming_tags: Vec<AiApplyTag> = Vec::new();
+                let mut incoming_tag_names: HashSet<String> = HashSet::new();
+                for tag_id in &asset.tag_ids {
+                    let Some(tag) = remote_tags_by_id.get(tag_id.as_str()) else {
+                        continue;
+                    };
+                    let lower_name = tag.name.to_lowercase();
+                    if incoming_tag_names.len() >= 64
+                        || !incoming_tag_names.insert(lower_name)
+                    {
+                        continue;
+                    }
+                    let group_name = tag
+                        .group_id
+                        .as_deref()
+                        .and_then(|group_id| remote_groups_by_id.get(group_id))
+                        .map(|group| group.name.clone())
+                        .unwrap_or_default();
+                    incoming_tags.push(AiApplyTag {
+                        name: tag.name.clone(),
+                        group_name,
+                    });
+                }
+                let adds_tag = incoming_tags
+                    .iter()
+                    .any(|tag| !local_attached_names.contains(&tag.name.to_lowercase()));
+                if description.is_some() || adds_tag {
+                    let description_source = description.as_ref().map(|_| {
+                        if asset.description_source == "ai" {
+                            "ai".to_string()
+                        } else {
+                            "manual".to_string()
+                        }
+                    });
+                    metadata_updates.push(AiApplyItem {
+                        asset_id: local_asset.id.clone(),
+                        description,
+                        description_source,
+                        tags: if adds_tag { incoming_tags } else { Vec::new() },
+                    });
                 } else {
                     skipped += 1;
+                }
+            }
+            let updated = metadata_updates.len();
+            if updated > 0 {
+                let app_state = app.state::<AppState>();
+                if let Err(error) = crate::ai::apply_ai_results(app_state, metadata_updates) {
+                    return response_error(&mut stream, 500, &error);
                 }
             }
             let used_tags: HashSet<String> = accepted_assets
@@ -495,7 +597,7 @@ fn handle_request(app: AppHandle, mut stream: TcpStream, address: SocketAddr) {
                 peer.received_at_ms = now_ms();
                 state.revision = state.revision.wrapping_add(1);
                 state.last_activity_at_ms = Some(now_ms());
-                let changed = count > 0;
+                let changed = count > 0 || updated > 0;
                 if changed {
                     let _ = app.emit("remote-workspace-updated", state.revision);
                 }
@@ -507,7 +609,15 @@ fn handle_request(app: AppHandle, mut stream: TcpStream, address: SocketAddr) {
             {
                 request.status = "consumed".to_string();
             }
-            response_json(&mut stream, 200, &RemoteMergeResult { added, skipped });
+            response_json(
+                &mut stream,
+                200,
+                &RemoteMergeResult {
+                    added,
+                    updated,
+                    skipped,
+                },
+            );
         }
         ("GET", path) if path.starts_with("/api/requests/") => {
             let request_id = path.trim_start_matches("/api/requests/");
@@ -580,6 +690,17 @@ pub fn start_remote_server(app: AppHandle, port: u16) -> Result<RemoteServerView
                     std::thread::spawn(move || handle_request(app, stream, address));
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(80));
+                }
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        std::io::ErrorKind::Interrupted
+                            | std::io::ErrorKind::ConnectionReset
+                            | std::io::ErrorKind::ConnectionAborted
+                            | std::io::ErrorKind::TimedOut
+                    ) =>
+                {
                     std::thread::sleep(Duration::from_millis(80));
                 }
                 Err(_) => break,

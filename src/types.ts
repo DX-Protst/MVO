@@ -256,6 +256,7 @@ export interface RemotePollResult {
 
 export interface RemoteMergeResult {
   added: number;
+  updated: number;
   skipped: number;
 }
 

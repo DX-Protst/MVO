@@ -119,6 +119,11 @@ export const useRemoteStore = create<RemoteStore>()((set, get) => ({
           serverPeerSnapshots: peers,
           lastServerRevision: server.revision,
         });
+        // A merge can also update existing local records (newer description /
+        // tags for the same fingerprint). Reload the local snapshot too, not
+        // only the peer overlay, so those updates become visible immediately.
+        const snapshot = await api.currentSnapshot();
+        if (snapshot) useAppStore.setState({ snapshot });
       }
     } catch (error) {
       set({ serverError: getErrorMessage(error) });
@@ -288,24 +293,39 @@ export const useRemoteStore = create<RemoteStore>()((set, get) => ({
             merging.port,
             merging.mergeRequestId,
           );
-          if (poll.status === "approved" && merging.token) {
+          if (poll.status === "consumed") {
+            // The server processed our push but the response was lost (for
+            // example the connection was briefly interrupted). The approval is
+            // single-use, so treat "consumed" as success instead of leaving
+            // the merge stuck waiting for another approval.
+            set((state2) => ({
+              client: {
+                ...state2.client,
+                mergeRequestId: null,
+                mergeBusy: false,
+                mergeMessage: "服务端已处理这次合并申请，正在确认结果…",
+              },
+            }));
+            await get().syncNow();
+          } else if (poll.status === "approved" && merging.token) {
             const result = await api.remotePushSnapshot(
               merging.host,
               merging.port,
               merging.token,
               merging.mergeRequestId,
             );
+            const updatedCount = result.updated ?? 0;
             set((state2) => ({
               client: {
                 ...state2.client,
                 mergeRequestId: null,
                 mergeBusy: false,
-                mergeMessage: `已发送 ${result.added} 项，跳过 ${result.skipped} 项重复素材。`,
+                mergeMessage: `已发送：新增 ${result.added} 项，更新 ${updatedCount} 项，跳过 ${result.skipped} 项无变化素材。`,
               },
             }));
             useAppStore.getState().pushToast(
               "success",
-              `服务端已合并 ${result.added} 项素材信息`,
+              `服务端已合并：新增 ${result.added} 项，更新 ${updatedCount} 项素材信息`,
             );
           } else if (poll.status === "rejected") {
             set((state2) => ({
@@ -318,12 +338,13 @@ export const useRemoteStore = create<RemoteStore>()((set, get) => ({
             }));
           }
         } catch (error) {
+          // Keep the request pending so the next tick can retry after a
+          // transient socket reset. Clearing it here used to make a single
+          // failed push abandon an already-approved merge permanently.
           set((state2) => ({
             client: {
               ...state2.client,
-              mergeRequestId: null,
-              mergeBusy: false,
-              mergeMessage: getErrorMessage(error),
+              mergeMessage: `合并发送暂时中断，正在重试：${getErrorMessage(error)}`,
             },
           }));
         }

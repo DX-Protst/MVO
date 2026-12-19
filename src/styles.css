@@ -6125,11 +6125,170 @@ a {
 .timeline-photo-marker.is-remote {
   border: 1px dashed var(--border-strong);
   opacity: 0.86;
-  pointer-events: none;
+  cursor: help;
 }
 
 .timeline-clip.is-remote {
   background: color-mix(in srgb, var(--surface) 70%, var(--primary-soft));
+}
+
+.timeline-clip.is-remote:hover,
+.timeline-photo-marker.is-remote:hover,
+.timeline-clip.is-remote:focus-visible,
+.timeline-photo-marker.is-remote:focus-visible {
+  border-color: var(--primary);
+  opacity: 1;
+}
+
+.timeline-clip.is-remote:focus-visible,
+.timeline-photo-marker.is-remote:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.timeline-remote-preview {
+  position: fixed;
+  z-index: 77;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 328px;
+  max-height: min(360px, calc(100vh - 24px));
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+  pointer-events: none;
+}
+
+.timeline-remote-preview-origin {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.timeline-remote-preview-origin > svg {
+  flex: 0 0 auto;
+  color: var(--primary);
+}
+
+.timeline-remote-preview-host {
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.timeline-remote-preview-ro {
+  margin-left: auto;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--text-tertiary);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.timeline-remote-preview-name {
+  font-size: 12.5px;
+  font-weight: 680;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.timeline-remote-preview-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+
+.timeline-remote-preview-facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 6px 7px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-2);
+}
+
+.timeline-remote-preview-facts dt {
+  color: var(--text-tertiary);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.timeline-remote-preview-facts dd {
+  margin: 0;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.timeline-remote-preview-description,
+.timeline-remote-preview-tags {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.timeline-remote-preview-description > span,
+.timeline-remote-preview-tags > span {
+  color: var(--text-tertiary);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.timeline-remote-preview-description p {
+  max-height: 74px;
+  margin: 0;
+  overflow-y: auto;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.timeline-remote-preview-tags > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+}
+
+.timeline-remote-preview-empty {
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+}
+
+.timeline-remote-preview-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.timeline-remote-preview-note svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
 }
 
 .about-page {

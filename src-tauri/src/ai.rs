@@ -168,6 +168,10 @@ pub struct AiApplyItem {
     pub asset_id: String,
     #[serde(default)]
     pub description: Option<String>,
+    /// Optional source for descriptions merged from another workspace. The UI
+    /// omits this field and keeps its existing "ai" source behaviour.
+    #[serde(default)]
+    pub description_source: Option<String>,
     #[serde(default)]
     pub tags: Vec<AiApplyTag>,
 }
@@ -1175,7 +1179,15 @@ pub fn apply_ai_results(
             }
             if let Some(description) = item.description.as_deref() {
                 let trimmed = description.trim();
-                let source = if trimmed.is_empty() { "none" } else { "ai" };
+                let source = if trimmed.is_empty() {
+                    "none"
+                } else if matches!(item.description_source.as_deref(), Some("manual")) {
+                    "manual"
+                } else if matches!(item.description_source.as_deref(), Some("none")) {
+                    "none"
+                } else {
+                    "ai"
+                };
                 db::set_asset_description(&tx, &item.asset_id, trimmed, source, db::now_ms())
                     .map_err(|error| error.to_string())?;
             }

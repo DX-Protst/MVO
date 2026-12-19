@@ -17,6 +17,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type FocusEvent,
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
@@ -107,6 +108,11 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
     height: number;
   } | null>(null);
   const [photoPreview, setPhotoPreview] = useState<{
+    assetId: string;
+    left: number;
+    top: number;
+  } | null>(null);
+  const [remotePreview, setRemotePreview] = useState<{
     assetId: string;
     left: number;
     top: number;
@@ -435,6 +441,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
     if (!element) return;
     setScroll({ left: element.scrollLeft, top: element.scrollTop });
     setPhotoPreview(null);
+    setRemotePreview(null);
   };
 
   const panByPixels = (delta: number) => {
@@ -523,6 +530,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
 
   const showPhotoPreviewAt = (asset: Asset, clientX: number, clientY: number) => {
     if (asset.mediaType !== "photo") return;
+    setRemotePreview(null);
     const width = 304;
     const height = 350;
     const margin = 12;
@@ -535,6 +543,24 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
         ? Math.max(margin, clientY - height - 18)
         : Math.min(window.innerHeight - height - margin, clientY + 18);
     setPhotoPreview({ assetId: asset.id, left, top });
+  };
+
+  const showRemotePreviewAt = (asset: Asset, clientX: number, clientY: number) => {
+    if (!asset.remote) return;
+    const width = 328;
+    const estimatedHeight = 360;
+    const margin = 12;
+    const left = Math.min(
+      window.innerWidth - width - margin,
+      Math.max(margin, clientX - width / 2),
+    );
+    const preferredBelow = clientY + 18;
+    const top =
+      preferredBelow + estimatedHeight <= window.innerHeight - margin
+        ? preferredBelow
+        : Math.max(margin, clientY - estimatedHeight - 18);
+    setPhotoPreview(null);
+    setRemotePreview({ assetId: asset.id, left, top });
   };
 
   const beginMarquee = (event: PointerEvent<HTMLDivElement>) => {
@@ -570,6 +596,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
     }
     element.focus({ preventScroll: true });
     setPhotoPreview(null);
+    setRemotePreview(null);
     setMarquee(null);
   };
 
@@ -664,6 +691,31 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
         return tag ? [tag] : [];
       })
     : [];
+  const remotePreviewAsset = remotePreview
+    ? assets.find((asset) => asset.id === remotePreview.assetId && asset.remote) ?? null
+    : null;
+  const remotePreviewTags = remotePreviewAsset
+    ? remotePreviewAsset.tagIds.flatMap((tagId) => {
+        const tag = tagMap.get(tagId);
+        return tag ? [tag] : [];
+      })
+    : [];
+
+  const remotePreviewProps = (asset: Asset) => ({
+    tabIndex: 0,
+    "aria-describedby":
+      remotePreview?.assetId === asset.id ? "timeline-remote-preview" : undefined,
+    onPointerEnter: (event: PointerEvent<HTMLDivElement>) =>
+      showRemotePreviewAt(asset, event.clientX, event.clientY),
+    onPointerLeave: () =>
+      setRemotePreview((current) => (current?.assetId === asset.id ? null : current)),
+    onFocus: (event: FocusEvent<HTMLDivElement>) => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      showRemotePreviewAt(asset, rect.left + rect.width / 2, rect.top);
+    },
+    onBlur: () =>
+      setRemotePreview((current) => (current?.assetId === asset.id ? null : current)),
+  });
 
   return (
     <div className="timeline-dock">
@@ -920,10 +972,10 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                         time,
                       )}，时长 ${formatDuration(asset.durationMs)}${asset.isFavorite ? "，已收藏" : ""}`;
                   if (asset.remote) {
-                    const remoteLabel = `远程（${asset.remote.hostname}）${label}`;
-                    const remoteTitle = `${asset.name}\n${formatDateTimeSeconds(time)} · ${formatDuration(
-                      asset.durationMs,
-                    )}\n${asset.remote.hostname}`;
+                    const remoteDescription = asset.description.trim();
+                    const remoteLabel = `远程（${asset.remote.hostname}）${label}${
+                      remoteDescription ? `，描述：${remoteDescription}` : ""
+                    }`;
                     if (isPhoto) {
                       return (
                         <div
@@ -931,7 +983,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                           className="timeline-photo-marker is-remote"
                           role="img"
                           aria-label={remoteLabel}
-                          title={remoteTitle}
+                          {...remotePreviewProps(asset)}
                           style={{
                             left: x - 14,
                             top: timelineRowTop(lane) + (TIMELINE_ROW_HEIGHT - 28) / 2,
@@ -949,7 +1001,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                         className={`timeline-clip media-${asset.mediaType} is-remote`}
                         role="img"
                         aria-label={remoteLabel}
-                        title={remoteTitle}
+                        {...remotePreviewProps(asset)}
                         style={{ left: x, top: timelineRowTop(lane), width } as CSSProperties}
                       >
                         {width >= 46 ? (
@@ -1129,6 +1181,68 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                   <span className="timeline-photo-preview-no-tags">未标注</span>
                 )}
               </div>
+            </div>,
+            document.body,
+          )
+        : null}
+      {remotePreview && remotePreviewAsset
+        ? createPortal(
+            <div
+              id="timeline-remote-preview"
+              className="timeline-remote-preview"
+              role="tooltip"
+              style={{ left: remotePreview.left, top: remotePreview.top }}
+            >
+              <div className="timeline-remote-preview-origin">
+                <Cloud size={14} aria-hidden="true" />
+                <span>来源主机</span>
+                <strong
+                  className="timeline-remote-preview-host"
+                  data-no-translate
+                >
+                  {remotePreviewAsset.remote?.hostname}
+                </strong>
+                <span className="timeline-remote-preview-ro">远程只读</span>
+              </div>
+              <strong className="timeline-remote-preview-name">
+                {remotePreviewAsset.name}
+              </strong>
+              <dl className="timeline-remote-preview-facts">
+                <div>
+                  <dt>时长</dt>
+                  <dd>{formatDuration(remotePreviewAsset.durationMs)}</dd>
+                </div>
+                <div>
+                  <dt>拍摄时间</dt>
+                  <dd>{formatDateTimeSeconds(remotePreviewAsset.captureTimeMs)}</dd>
+                </div>
+                <div>
+                  <dt>文件大小</dt>
+                  <dd>{formatFileSize(remotePreviewAsset.fileSize)}</dd>
+                </div>
+              </dl>
+              <div className="timeline-remote-preview-description">
+                <span>描述</span>
+                <p>
+                  {remotePreviewAsset.description.trim() || "暂无描述"}
+                </p>
+              </div>
+              <div className="timeline-remote-preview-tags" aria-label="标签">
+                <span>标签</span>
+                <div>
+                  {remotePreviewTags.length > 0 ? (
+                    remotePreviewTags.map((tag) => (
+                      <TagPill key={tag.id} tag={tag} />
+                    ))
+                  ) : (
+                    <span className="timeline-remote-preview-empty">未标注</span>
+                  )}
+                </div>
+              </div>
+              <p className="timeline-remote-preview-note">
+                <Cloud size={12} aria-hidden="true" />
+                仅同步素材信息，不传输原视频。
+              </p>
             </div>,
             document.body,
           )

@@ -140,6 +140,15 @@ Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格�
 - **浏览器验证**：`scripts/ui-update-visibility-check.mjs` 使用 mock 的 `9.9.9` 更新状态进行验证，1440×920 下滚动区 112–809、更新卡片 330–564、安装按钮底部 552，`scrollTop=0`；手动把弹窗滚动到底部再触发 available，滚动位置回到 0；1024×720 下更新卡片 313–547、安装按钮底部 535（滚动区底部 626），无遮挡。DOM 顺序断言更新卡片在作者卡片之前，并保留 `role=status`。
 - 前端 35 项测试、Rust 42 项测试与严格 TypeScript 检查通过。
 
+### 0.4.4 远程合并元数据与轨道悬停信息
+
+- **复现与根因**：客户端合并快照时，服务端仅把指纹 + 文件大小已存在于本机的素材计入 `skipped`，没有写入客户端的描述/标签；`peer.snapshot` 只保留新素材，合并成功但 `added=0` 时不会增加 revision，服务端界面也不会重新读取本地快照。客户端测试工作区用同一内容副本时，服务端轨道自然看不到任何新的“客户端”信息。
+- **修复**：对指纹 + 大小与本机匹配的素材改为元数据合并：在客户端描述非空、较本地更新且本机为空/客户端更新时间更晚时，写入客户端的描述（保留 `manual`/`ai` 来源）；把本地还没有的标签（及其分组）合并进已有素材。真正新的素材仍作为只读远程素材进入服务端时间轴。结果接口新增 `updated`，返回 `{added, updated, skipped}`；只要有新增或更新就递增服务端 revision，并在服务端 tick 中重新读取本地快照。新文件仍不写入本机数据库（只存在于只读叠加层）。
+- **重试与兼容**：客户端对已获同意但网络短暂中断的合并不再清空请求，下一 tick 继续重试；若服务端已消费申请（`poll.status=consumed`）则视为成功并同步确认，避免永久卡在“等待服务端回复”。合并结果消息会显示新增/更新/跳过数量；兼容旧服务端缺少 `updated` 字段时按 0 处理。服务端 accept 循环对 Windows 的 `ConnectionReset`/`ConnectionAborted` 等瞬时错误继续监听，而不是静默结束 listener。
+- **真实应用验证（0.4.4）**：将用户的 `Pictures/test` 复制到临时工作区，使用真实 Tauri 服务端 + HTTP 客户端协议，避免改动原工作区。重复素材合并返回 `{added:0, updated:1, skipped:0}`；服务端快照中描述变为客户端文案、出现“远程验证标签”，tick 后浏览器 UI 也显示该标签（本地快照刷新生效）。随后用带新指纹的素材与同一快照合并，返回 `{added:1, updated:0, skipped:1}`，服务端时间轴出现第 2 条轨道“来自 TEST-CLIENT-HOVER 的说明.mp4 / 1:03”。鼠标悬停该远程片段显示：来源主机 `TEST-CLIENT-HOVER`、“远程只读”、时长 1:03、拍摄时间、文件大小、完整描述和标签；tooltip 为 `role=tooltip`，片段带 `aria-describedby=timeline-remote-preview`。清理后重新打开原始工作区，没有修改用户原数据。
+- **关闭对话框后的重连**：修复前关闭远程对话框后立即发起 HTTP 请求偶发 `ECONNRESET`；accept loop 修复后复测 `/api/connect` 返回 `200 {"requestId":...}`。客户端合并重试逻辑也覆盖此类短暂中断。
+- 回归检查：前端 35 项测试、Rust 42 项测试、严格 TypeScript 检查和生产构建通过。
+
 ### 开发过程修复的实际问题
 
 - 初次实现后，浏览器 HMR/重载会让前端状态回到首页但 Rust 侧仍保持工作区；`bootstrap` 现在会调用 `current_snapshot` 恢复当前工作区，重启应用时仍照常显示首页和最近项目。
@@ -162,11 +171,11 @@ Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格�
 
 Windows 安装包构建后位于：
 
-`release/MVO_0.4.3_x64-setup.exe`
+`release/MVO_0.4.4_x64-setup.exe`
 
-同一文件位于 `src-tauri/target/release/bundle/nsis/MVO_0.4.3_x64-setup.exe`；`release/SHA256SUMS.txt` 记录了 SHA-256。最终安装包 SHA-256：`64CE32C67C630AB26148973564688954E907065A1FF3FE5F9A084FBDAFAB6444`。
+同一文件位于 `src-tauri/target/release/bundle/nsis/MVO_0.4.4_x64-setup.exe`；`release/SHA256SUMS.txt` 记录了 SHA-256。最终安装包 SHA-256：`E3810FA5FACCDAC1022C0B950A6259F0C93DA4F080FD2B59FDC15C5F13364A04`。
 
-安装包包含应用可执行文件、FFmpeg/FFprobe 侧载工具、Foundry Local 运行时、图标和许可资源。安装包体积约 101 MiB；体积主要来自 FFmpeg/FFprobe 与本地模型运行时，不包含模型权重和浏览器运行时（使用系统 WebView）。最终发布构建日志显示 NSIS 压缩后的安装包为 100.53 MiB（105,408,659 字节）。0.4.0 的远程、更新与 UI 验证记录保留在上一节，其安装包和校验值可在 GitHub Release v0.4.0 中查看。
+安装包包含应用可执行文件、FFmpeg/FFprobe 侧载工具、Foundry Local 运行时、图标和许可资源。安装包体积约 101 MiB；体积主要来自 FFmpeg/FFprobe 与本地模型运行时，不包含模型权重和浏览器运行时（使用系统 WebView）。最终发布构建日志显示 NSIS 压缩后的安装包为 100.61 MiB（105,492,517 字节）。0.4.0 的远程、更新与 UI 验证记录保留在上一节，其安装包和校验值可在 GitHub Release v0.4.0 中查看。
 
 ## 尚未验证 / 平台边界
 

@@ -5,7 +5,7 @@ const textSources = new WeakMap<Text, string>();
 const attributeSources = new WeakMap<Element, Map<string, string>>();
 const TRANSLATED_ATTRIBUTES = ["aria-label", "title", "placeholder", "alt"];
 const SKIP_TEXT_SELECTOR =
-  "script, style, noscript, textarea, code, [data-no-translate], .tag-pill-name, .tag-row-name, .tag-group-heading h3, .tag-picker-option-name, .tag-picker-group-name, .mini-tag span, .asset-card-name, .asset-list-title, .filter-chip-text, .inspector-title h3, .inspector-title p, .overview-path, .overview-intro h3, .detail-path-row code, .timeline-clip-name, .timeline-photo-preview-meta strong, .topbar-project-copy h1, .topbar-project-copy p, .recent-card h3, .recent-card p, .ai-result-title strong, .ai-suggestion-group-name span, .ai-tag-choice > span, .ai-error-panel li > span:first-child";
+    "script, style, noscript, textarea, code, [data-no-translate], .tag-pill-name, .tag-row-name, .tag-group-heading h3, .tag-picker-option-name, .tag-picker-group-name, .mini-tag span, .asset-card-name, .asset-list-title, .filter-chip-text, .inspector-title h3, .inspector-title p, .overview-path, .overview-intro h3, .detail-path-row code, .timeline-clip-name, .timeline-photo-preview-meta strong, .timeline-remote-preview-name, .timeline-remote-preview-description p, .topbar-project-copy h1, .topbar-project-copy p, .recent-card h3, .recent-card p, .ai-result-title strong, .ai-suggestion-group-name span, .ai-tag-choice > span, .ai-error-panel li > span:first-child";
 
 let currentLocale: Locale = "zh-CN";
 let observer: MutationObserver | null = null;
