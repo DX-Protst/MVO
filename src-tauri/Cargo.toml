@@ -1,6 +1,6 @@
 [package]
 name = "jingxu"
-version = "0.4.2"
+version = "0.4.3"
 description = "MVO 鈥?Multiple Video Organizer"
 authors = ["MVO contributors"]
 edition = "2021"

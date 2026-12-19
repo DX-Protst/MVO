@@ -8,6 +8,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { SiBilibili, SiGithub, SiGmail, SiX, SiYoutube } from "react-icons/si";
+import { useEffect, useRef } from "react";
 
 import packageJson from "../../package.json";
 import { api } from "../lib/api";
@@ -38,78 +39,21 @@ export function AboutDialog() {
   const updateMessage = useAppStore((state) => state.updateMessage);
   const checkForUpdates = useAppStore((state) => state.checkForUpdates);
   const downloadAndInstall = useAppStore((state) => state.downloadAndInstallUpdate);
+  const aboutScrollRef = useRef<HTMLDivElement>(null);
 
   const busy = updateStatus === "checking" || updateStatus === "downloading" || updateStatus === "installing";
+  const updateFirst =
+    updateStatus === "available" ||
+    updateStatus === "downloading" ||
+    updateStatus === "installing";
 
-  return (
-    <DialogShell
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) close();
-      }}
-      title="信息与更新"
-      description="关于 MVO、作者链接和版本更新。"
-      size="lg"
-      footer={
-        <button type="button" className="button button-primary" onClick={close}>
-          完成
-        </button>
-      }
-    >
-      <div className="about-page form-stack">
-        <section className="about-hero">
-          <LogoMark size={48} />
-          <div>
-            <h3>MVO <small>Multiple Video Organizer</small></h3>
-            <p>{`版本 ${packageJson.version} · 本地优先的素材整理与时间轴工作台`}</p>
-          </div>
-        </section>
+  useEffect(() => {
+    if (!open || !updateFirst) return;
+    const scroller = aboutScrollRef.current?.parentElement;
+    if (scroller) scroller.scrollTop = 0;
+  }, [open, updateFirst]);
 
-        <section className="about-card" aria-labelledby="about-author-heading">
-          <div className="about-card-heading">
-            <Info size={17} aria-hidden="true" />
-            <h4 id="about-author-heading">作者</h4>
-          </div>
-          <div className="about-author-row">
-            <div>
-              <strong>GodWen</strong>
-              <p>开发者 · 欢迎交流反馈</p>
-            </div>
-            <a
-              className="about-icon-link"
-              href={REPO_URL}
-              aria-label="打开 GodWen 的 GitHub 仓库"
-              title="GitHub 仓库"
-              onClick={(event) => {
-                event.preventDefault();
-                openExternal(REPO_URL);
-              }}
-            >
-              <SiGithub aria-hidden="true" />
-              <span>GitHub 仓库</span>
-            </a>
-          </div>
-          <div className="about-socials" aria-label="作者社交链接">
-            {SOCIALS.map(({ label, url, Icon }) => (
-              <a
-                key={label}
-                className="about-icon-link"
-                href={url}
-                aria-label={label}
-                title={label === "Gmail" ? "tuowen0528@gmail.com" : label}
-                onClick={(event) => {
-                  event.preventDefault();
-                  openExternal(url);
-                }}
-              >
-                <Icon aria-hidden="true" />
-                <span>{label}</span>
-              </a>
-            ))}
-          </div>
-          <p className="about-email">联系我：<button type="button" className="text-button" onClick={() => openExternal("mailto:tuowen0528@gmail.com")}>tuowen0528@gmail.com</button></p>
-        </section>
-
+  const updateCard = (
         <section className="about-card" aria-labelledby="about-update-heading">
           <div className="about-card-heading">
             <RefreshCw size={17} aria-hidden="true" />
@@ -191,6 +135,80 @@ export function AboutDialog() {
           ) : null}
           <p className="about-update-note"><ShieldCheck size={14} aria-hidden="true" />更新包会校验 SHA-256，并在原安装位置静默安装后自动重启 MVO。</p>
         </section>
+  );
+
+  return (
+    <DialogShell
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) close();
+      }}
+      title="信息与更新"
+      description="关于 MVO、作者链接和版本更新。"
+      size="lg"
+      footer={
+        <button type="button" className="button button-primary" onClick={close}>
+          完成
+        </button>
+      }
+    >
+      <div className="about-page form-stack" ref={aboutScrollRef}>
+        <section className="about-hero">
+          <LogoMark size={48} />
+          <div>
+            <h3>MVO <small>Multiple Video Organizer</small></h3>
+            <p>{`版本 ${packageJson.version} · 本地优先的素材整理与时间轴工作台`}</p>
+          </div>
+        </section>
+
+        {updateFirst ? updateCard : null}
+
+        <section className="about-card" aria-labelledby="about-author-heading">
+          <div className="about-card-heading">
+            <Info size={17} aria-hidden="true" />
+            <h4 id="about-author-heading">作者</h4>
+          </div>
+          <div className="about-author-row">
+            <div>
+              <strong>GodWen</strong>
+              <p>开发者 · 欢迎交流反馈</p>
+            </div>
+            <a
+              className="about-icon-link"
+              href={REPO_URL}
+              aria-label="打开 GodWen 的 GitHub 仓库"
+              title="GitHub 仓库"
+              onClick={(event) => {
+                event.preventDefault();
+                openExternal(REPO_URL);
+              }}
+            >
+              <SiGithub aria-hidden="true" />
+              <span>GitHub 仓库</span>
+            </a>
+          </div>
+          <div className="about-socials" aria-label="作者社交链接">
+            {SOCIALS.map(({ label, url, Icon }) => (
+              <a
+                key={label}
+                className="about-icon-link"
+                href={url}
+                aria-label={label}
+                title={label === "Gmail" ? "tuowen0528@gmail.com" : label}
+                onClick={(event) => {
+                  event.preventDefault();
+                  openExternal(url);
+                }}
+              >
+                <Icon aria-hidden="true" />
+                <span>{label}</span>
+              </a>
+            ))}
+          </div>
+          <p className="about-email">联系我：<button type="button" className="text-button" onClick={() => openExternal("mailto:tuowen0528@gmail.com")}>tuowen0528@gmail.com</button></p>
+        </section>
+
+        {updateFirst ? null : updateCard}
       </div>
     </DialogShell>
   );

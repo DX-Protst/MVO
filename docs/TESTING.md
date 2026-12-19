@@ -133,6 +133,13 @@ Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格�
 - **真实 Tauri UI 验证（0.4.2）**：在已加载内置模型的状态下保存 Ollama 设置并重载页面；打开 AI 服务显示提供方 `Ollama（本地）`、卡片徽标“已加载”、按钮“使用已加载的内置模型”存在；点击后提供方为“内置本地模型（Foundry Local）”，后端 `provider=foundry-local`。再从下拉框选择 Ollama 后重新选择“内置本地模型（Foundry Local）”，表单为 `builtin://foundry-local` / `qwen3.5-4b` / `whisper-base`，不再出现空 Base URL。
 - 0.4.2 未改动模型推理实现与 0.4.1 的 CPU 模型路径；0.4.1 的真实视频推理、重启加载以及 0.4.0 的远程/更新/UI 验证继续作为历史记录保留。前端 35 项测试与 Rust 42 项测试重跑通过，TypeScript 类型检查通过。
 
+### 0.4.3 新版本提示可见性修复
+
+- **复现**：自动检查发现新版本后，关于弹窗的版本更新卡片位于作者卡片之后。1440×920 下“发现新版本”提示的顶部约在 y=525（滚动区 y=112–809），必须向下滚动才能看到。标题区下方的“每次启动时自动检查更新”还继承了 `.ai-check-row` 的横向 `flex: 1 1 230px` 在纵向卡片中撑出约 200px 空白，使情况更严重。
+- **修复**：`updateStatus` 为 `available` / `downloading` / `installing` 时，把版本更新卡片渲染到作者卡片之前；状态从 `checking` 变为 `available`（或在已滚到底后手动检查）时，`aboutScrollRef` 把 `.dialog-body` 滚回顶部。将 `.about-auto-check` 覆盖为 `flex: 0 0 auto`，裁掉竖直 flex 造成的 230px 空白。状态为 `up-to-date` / `error` 时仍保留原顺序。
+- **浏览器验证**：`scripts/ui-update-visibility-check.mjs` 使用 mock 的 `9.9.9` 更新状态进行验证，1440×920 下滚动区 112–809、更新卡片 330–564、安装按钮底部 552，`scrollTop=0`；手动把弹窗滚动到底部再触发 available，滚动位置回到 0；1024×720 下更新卡片 313–547、安装按钮底部 535（滚动区底部 626），无遮挡。DOM 顺序断言更新卡片在作者卡片之前，并保留 `role=status`。
+- 前端 35 项测试、Rust 42 项测试与严格 TypeScript 检查通过。
+
 ### 开发过程修复的实际问题
 
 - 初次实现后，浏览器 HMR/重载会让前端状态回到首页但 Rust 侧仍保持工作区；`bootstrap` 现在会调用 `current_snapshot` 恢复当前工作区，重启应用时仍照常显示首页和最近项目。
@@ -146,7 +153,7 @@ Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格�
 
 ## 可访问性与界面检查
 
-- 使用 `scripts/visual-check.mjs`、`interaction-check.mjs`、`responsive-check.mjs`、`feature-check.mjs`、`layout-check.mjs`、`ai-check.mjs`、`ai-i18n-check.mjs`、`ui-v04-check.mjs` 在 Chromium 中检查首页、工作区（网格、列表、多选、筛选、搜索、深色、1024px）以及照片/音频、收藏、重命名、复制、下拉菜单、照片悬停、Ctrl 多选、标签折叠/拖拽、列表对齐、素材拖出载荷、AI 整理、内置模型流程、远程工作区入口、信息与更新以及中英文切换。
+- 使用 `scripts/visual-check.mjs`、`interaction-check.mjs`、`responsive-check.mjs`、`feature-check.mjs`、`layout-check.mjs`、`ai-check.mjs`、`ai-i18n-check.mjs`、`ui-v04-check.mjs`、`ui-update-visibility-check.mjs` 在 Chromium 中检查首页、工作区（网格、列表、多选、筛选、搜索、深色、1024px）以及照片/音频、收藏、重命名、复制、下拉菜单、照片悬停、Ctrl 多选、标签折叠/拖拽、列表对齐、素材拖出载荷、AI 整理、内置模型流程、远程工作区入口、信息与更新、更新提示可见性以及中英文切换。
 - `scripts/accessibility-check.mjs` 使用 axe-core 4.14.1 对 6 个界面状态检查 WCAG A/AA：除时间轴极小片段的目标尺寸规则外无违规。该规则适用 WCAG 2.5.8 的 Equivalent 例外，资源管理器提供完整的列表等价操作；详见 `docs/UI_DECISIONS.md`。
 - 真实 Tauri WebView2 的浏览器控制台和页面错误监听在主要流程中均为空。
 - 未自动启动系统默认播放器，以免在桌面上打开额外窗口；`open_asset` 使用跨平台的系统 shell-open 调用，并在缺失/无法识别时由后端返回错误。macOS 的 `open -R` 在文件管理器中定位的实现需要在 Mac 上做一次人工冒烟测试。
@@ -155,11 +162,11 @@ Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格�
 
 Windows 安装包构建后位于：
 
-`release/MVO_0.4.2_x64-setup.exe`
+`release/MVO_0.4.3_x64-setup.exe`
 
-同一文件位于 `src-tauri/target/release/bundle/nsis/MVO_0.4.2_x64-setup.exe`；`release/SHA256SUMS.txt` 记录了 SHA-256。最终安装包 SHA-256：`F9892A1041DB4CA2FBCC23F75CC77CF8C37EF38540929CF7211200752A24D5D7`。
+同一文件位于 `src-tauri/target/release/bundle/nsis/MVO_0.4.3_x64-setup.exe`；`release/SHA256SUMS.txt` 记录了 SHA-256。最终安装包 SHA-256：`64CE32C67C630AB26148973564688954E907065A1FF3FE5F9A084FBDAFAB6444`。
 
-安装包包含应用可执行文件、FFmpeg/FFprobe 侧载工具、Foundry Local 运行时、图标和许可资源。安装包体积约 101 MiB；体积主要来自 FFmpeg/FFprobe 与本地模型运行时，不包含模型权重和浏览器运行时（使用系统 WebView）。最终发布构建日志显示 NSIS 压缩后的安装包为 100.54 MiB（105,422,600 字节）。0.4.0 的远程、更新与 UI 验证记录保留在上一节，其安装包和校验值可在 GitHub Release v0.4.0 中查看。
+安装包包含应用可执行文件、FFmpeg/FFprobe 侧载工具、Foundry Local 运行时、图标和许可资源。安装包体积约 101 MiB；体积主要来自 FFmpeg/FFprobe 与本地模型运行时，不包含模型权重和浏览器运行时（使用系统 WebView）。最终发布构建日志显示 NSIS 压缩后的安装包为 100.53 MiB（105,408,659 字节）。0.4.0 的远程、更新与 UI 验证记录保留在上一节，其安装包和校验值可在 GitHub Release v0.4.0 中查看。
 
 ## 尚未验证 / 平台边界
 

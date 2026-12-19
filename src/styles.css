@@ -6258,6 +6258,10 @@ a {
 
 .about-auto-check {
   padding-top: 0;
+  /* `.ai-check-row` uses a horizontal-layout flex basis; inside the vertical
+     about card that becomes a 230px-tall blank area and pushes the update
+     notice below the fold. Keep this row at its content height. */
+  flex: 0 0 auto;
 }
 
 .about-status {
