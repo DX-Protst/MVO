@@ -172,3 +172,100 @@ export function timelineLanesHeight(laneCount: number): number {
   if (laneCount <= 0) return 0;
   return laneCount * TIMELINE_ROW_HEIGHT + (laneCount - 1) * TIMELINE_ROW_GAP;
 }
+
+/* ---------- per-clip mini timeline ---------------------------------------- */
+
+/**
+ * A clip on a lane covers `durationMs` of the video it represents, so it can
+ * carry its own time ruler: ticks are the clip's own elapsed time (0:00 at the
+ * clip's left edge), which is what tells you where an overlapping clip on the
+ * neighbouring lane sits *inside this video*.
+ */
+export interface ClipTick {
+  offsetMs: number;
+  x: number;
+  major: boolean;
+  label: string;
+}
+
+/** Below this width there is no room for a readable ruler inside a clip. */
+export const CLIP_TICK_MIN_WIDTH_PX = 46;
+const CLIP_TICK_LABEL_SPACING_PX = 44;
+const CLIP_TICK_LABEL_WIDTH_PX = 30;
+const CLIP_TICK_MAX = 240;
+
+// Nice clip-relative steps. Finer than the global ruler (no day/month steps are
+// needed at clip scale) and every step divides by 5 for the minor ticks.
+const CLIP_TICK_STEPS = [
+  SECOND,
+  2 * SECOND,
+  5 * SECOND,
+  10 * SECOND,
+  15 * SECOND,
+  30 * SECOND,
+  MINUTE,
+  2 * MINUTE,
+  5 * MINUTE,
+  10 * MINUTE,
+  15 * MINUTE,
+  30 * MINUTE,
+  HOUR,
+  2 * HOUR,
+  3 * HOUR,
+  6 * HOUR,
+  12 * HOUR,
+  DAY,
+];
+
+/** Clip-local elapsed time: "0:05", "12:30", "1:02:03". */
+export function formatClipTime(offsetMs: number): string {
+  const totalSeconds = Math.max(0, Math.floor(offsetMs / 1000));
+  const seconds = totalSeconds % 60;
+  const minutes = Math.floor(totalSeconds / 60) % 60;
+  const hours = Math.floor(totalSeconds / 3600);
+  if (hours > 0) return `${hours}:${pad(minutes)}:${pad(seconds)}`;
+  return `${minutes}:${pad(seconds)}`;
+}
+
+/** Smallest clip-ruler step whose pixels reach the label spacing. */
+export function chooseClipTickStep(
+  msPerPixel: number,
+  spacingPx = CLIP_TICK_LABEL_SPACING_PX,
+): number {
+  for (const step of CLIP_TICK_STEPS) {
+    if (step / msPerPixel >= spacingPx) return step;
+  }
+  return CLIP_TICK_STEPS[CLIP_TICK_STEPS.length - 1];
+}
+
+/**
+ * Ticks for the mini timeline inside one clip. Positions are expressed in the
+ * clip's local pixels (`offsetMs / msPerPixel`), so they share the scale of the
+ * main timeline and line up with the lane clips above/below, down to a
+ * fraction of a pixel.
+ */
+export function buildClipTicks(
+  durationMs: number,
+  msPerPixel: number,
+  widthPx: number,
+): ClipTick[] {
+  if (!(durationMs > 0) || !(msPerPixel > 0) || widthPx < CLIP_TICK_MIN_WIDTH_PX) {
+    return [];
+  }
+  const step = chooseClipTickStep(msPerPixel);
+  const minorStep = step / 5;
+  const unit = minorStep / msPerPixel >= 6 ? minorStep : step;
+  const ticks: ClipTick[] = [];
+  for (let offset = 0; offset < durationMs && ticks.length < CLIP_TICK_MAX; offset += unit) {
+    const x = offset / msPerPixel;
+    if (x > widthPx - 0.5) break;
+    const major = offset % step === 0;
+    // Leave the last few pixels for the tick itself instead of clipping a
+    // half-visible label at the clip's right edge.
+    const label =
+      major && x <= widthPx - CLIP_TICK_LABEL_WIDTH_PX ? formatClipTime(offset) : "";
+    ticks.push({ offsetMs: offset, x, major, label });
+  }
+  return ticks;
+}
+

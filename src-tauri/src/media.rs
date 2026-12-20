@@ -130,21 +130,50 @@ fn number_as_f64(value: Option<&Value>) -> Option<f64> {
     }
 }
 
-fn creation_tag(tags: Option<&Value>) -> Option<String> {
+/// Case-insensitive lookup of a text tag in a JSON object.
+fn tag_text<'a>(tags: Option<&'a Value>, key: &str) -> Option<&'a str> {
     let object = tags?.as_object()?;
+    object
+        .iter()
+        .find(|(actual, _)| actual.eq_ignore_ascii_case(key))
+        .and_then(|(_, value)| value.as_str())
+}
+
+/// Parse the textual duration ffmpeg writes into container tags, e.g.
+/// `tags.DURATION = "00:01:23.456000000"`. WebM files produced by browser
+/// MediaRecorder (and some MKV files) carry no numeric duration at all, only
+/// this tag; without it ffprobe reports no duration and the clip either drops
+/// off the timeline or gets a wrong width.
+pub fn parse_hms_duration(text: &str) -> Option<i64> {
+    let trimmed = text.trim();
+    let mut parts = trimmed.split(':');
+    let (hour, minute, second) = match (parts.next(), parts.next(), parts.next(), parts.next()) {
+        (Some(hour), Some(minute), Some(second), None) => (hour, minute, second),
+        _ => return None,
+    };
+    let hours: i64 = hour.trim().parse().ok()?;
+    let minutes: i64 = minute.trim().parse().ok()?;
+    let seconds: f64 = second.trim().parse().ok()?;
+    if hours < 0 || !(0..60).contains(&minutes) || !seconds.is_finite() || seconds < 0.0 {
+        return None;
+    }
+    let total = hours as f64 * 3600.0 + minutes as f64 * 60.0 + seconds;
+    if !total.is_finite() || total <= 0.0 {
+        return None;
+    }
+    Some((total * 1000.0).round() as i64)
+}
+
+fn creation_tag(tags: Option<&Value>) -> Option<String> {
     for key in [
         "creation_time",
         "com.apple.quicktime.creationdate",
         "date_recorded",
         "date",
     ] {
-        for (actual_key, value) in object {
-            if actual_key.eq_ignore_ascii_case(key) {
-                if let Some(text) = value.as_str() {
-                    if parse_timestamp(text).is_some() {
-                        return Some(text.to_string());
-                    }
-                }
+        if let Some(text) = tag_text(tags, key) {
+            if parse_timestamp(text).is_some() {
+                return Some(text.to_string());
             }
         }
     }
@@ -188,14 +217,23 @@ pub fn parse_ffprobe_json(value: &Value, media_type: &str) -> Result<ProbeInfo, 
     if duration_secs.map(|v| !v.is_finite() || v <= 0.0).unwrap_or(true) {
         duration_secs = number_as_f64(primary.get("duration"));
     }
-    let duration_ms = if photo_mode {
-        None
-    } else {
-        duration_secs
-            .filter(|secs| secs.is_finite() && *secs > 0.0)
-            .map(|secs| (secs * 1000.0).round() as i64)
-            .filter(|ms| *ms > 0)
-    };
+    let mut duration_ms = duration_secs
+        .filter(|secs| secs.is_finite() && *secs > 0.0)
+        .map(|secs| (secs * 1000.0).round() as i64)
+        .filter(|ms| *ms > 0);
+    if duration_ms.is_none() {
+        // Last resort: the textual DURATION tag ("HH:MM:SS.fffffffff") that
+        // ffmpeg writes into containers whose numeric duration is missing —
+        // e.g. WebM produced by a browser MediaRecorder, some MKV files.
+        duration_ms = tag_text(format.and_then(|f| f.get("tags")), "duration")
+            .and_then(parse_hms_duration)
+            .or_else(|| {
+                tag_text(primary.get("tags"), "duration").and_then(parse_hms_duration)
+            });
+    }
+    if photo_mode {
+        duration_ms = None;
+    }
 
     let raw_time = creation_tag(format.and_then(|f| f.get("tags"))).or_else(|| {
         streams.iter().find_map(|stream| {
@@ -267,7 +305,14 @@ pub fn read_exif_time(path: &Path) -> Option<EmbeddedTime> {
     None
 }
 
-/// Embedded capture time first, then filesystem creation time, then mtime.
+/// Embedded capture time first, then the file's modification time, then its
+/// creation time.
+///
+/// Creation time is the least trustworthy fallback for media: copying a clip
+/// to another drive (or downloading it) stamps the new file's *creation* time
+/// with "now", while the modification time is usually preserved — reading the
+/// creation time puts an old recording at the copy date and throws the clip
+/// years away from its neighbours on the timeline.
 pub fn resolve_time(
     embedded: Option<EmbeddedTime>,
     created_ms: Option<i64>,
@@ -282,22 +327,65 @@ pub fn resolve_time(
             inferred: time.inferred,
         });
     }
-    if let Some(time_ms) = created_ms {
+    if let Some(time_ms) = modified_ms {
         return Some(ResolvedTime {
             time_ms,
             raw: None,
-            source: "file_created",
+            source: "file_modified",
             offset_minutes: None,
             inferred: false,
         });
     }
-    modified_ms.map(|time_ms| ResolvedTime {
+    created_ms.map(|time_ms| ResolvedTime {
         time_ms,
         raw: None,
-        source: "file_modified",
+        source: "file_created",
         offset_minutes: None,
         inferred: false,
     })
+}
+
+/// Some recorders — common on Android phones — write the camera's *local* wall
+/// clock into the UTC `creation_time` field: 16:32 local (UTC+8) is stored as
+/// `2025-06-01T16:32:00.000000Z`. Read literally that is an instant eight
+/// hours away from the photos taken at the same moment, so the video lands
+/// far from its neighbours on the timeline.
+///
+/// When a timestamp carries a zero UTC offset AND re-reading the same wall
+/// clock in the local zone lands much closer to the file's own modification
+/// time, treat it as local time and flag the zone as inferred. Anything less
+/// clear-cut (no reference time, both readings plausible, an explicit non-zero
+/// offset) is left exactly as parsed.
+pub fn correct_local_wall_clock(time: EmbeddedTime, file_ref_ms: Option<i64>) -> EmbeddedTime {
+    if time.inferred || time.offset_minutes != Some(0) {
+        return time;
+    }
+    let Some(reference) = file_ref_ms else {
+        return time;
+    };
+    let Some(utc) = DateTime::from_timestamp_millis(time.time_ms) else {
+        return time;
+    };
+    let Some(local) = Local.from_local_datetime(&utc.naive_utc()).earliest() else {
+        return time;
+    };
+    let local_ms = local.timestamp_millis();
+    if local_ms == time.time_ms {
+        return time; // the machine's zone is UTC: nothing to reinterpret
+    }
+    let as_utc_diff = (time.time_ms - reference).abs();
+    let as_local_diff = (local_ms - reference).abs();
+    // Literal UTC reading is implausible (more than an hour off the file's own
+    // timestamp) while the local reading is plausible (within an hour).
+    if as_utc_diff > 3_600_000 && as_local_diff < 3_600_000 && as_local_diff < as_utc_diff {
+        return EmbeddedTime {
+            time_ms: local_ms,
+            raw: time.raw,
+            offset_minutes: Some(local.offset().local_minus_utc() / 60),
+            inferred: true,
+        };
+    }
+    time
 }
 
 fn compact_error(stderr: &[u8]) -> String {
@@ -475,19 +563,17 @@ mod tests {
     }
 
     #[test]
-    fn file_creation_wins_over_modified_time() {
-        assert_eq!(
-            resolve_time(None, Some(20), Some(30)).unwrap().source,
-            "file_created"
-        );
-        assert_eq!(resolve_time(None, Some(20), Some(30)).unwrap().time_ms, 20);
+    fn file_modification_wins_over_creation_time() {
+        let resolved = resolve_time(None, Some(20), Some(30)).unwrap();
+        assert_eq!(resolved.source, "file_modified");
+        assert_eq!(resolved.time_ms, 30);
     }
 
     #[test]
-    fn modified_time_is_the_final_fallback() {
+    fn creation_time_is_the_final_fallback() {
         assert_eq!(
-            resolve_time(None, None, Some(30)).unwrap().source,
-            "file_modified"
+            resolve_time(None, Some(20), None).unwrap().source,
+            "file_created"
         );
         assert!(resolve_time(None, None, None).is_none());
     }
@@ -591,5 +677,64 @@ mod tests {
             assert_eq!(media_type_for_path(Path::new(path)), Some("video"), "{path}");
         }
         assert_eq!(media_type_for_path(Path::new("notes.txt")), None);
+    }
+
+    #[test]
+    fn duration_tag_is_used_when_numeric_duration_is_missing() {
+        assert_eq!(parse_hms_duration("00:01:23.456000000"), Some(83_456));
+        assert_eq!(parse_hms_duration("00:00:12"), Some(12_000));
+        assert_eq!(parse_hms_duration("1:02:03.5"), Some(3_723_500));
+        assert_eq!(parse_hms_duration(""), None);
+        assert_eq!(parse_hms_duration("12.5"), None);
+        assert_eq!(parse_hms_duration("00:75:00"), None);
+        assert_eq!(parse_hms_duration("00:00:00"), None);
+
+        // MediaRecorder WebM: ffprobe reports no numeric duration, only DURATION tags.
+        let value = json!({
+            "streams": [{
+                "codec_type": "video",
+                "codec_name": "vp9",
+                "width": 1280,
+                "height": 720,
+                "tags": {"DURATION": "00:00:42.250000000"}
+            }],
+            "format": {"format_name": "matroska,webm", "tags": {"DURATION": "00:00:42.250000000"}}
+        });
+        let info = parse_ffprobe_json(&value, "video").unwrap();
+        assert_eq!(info.duration_ms, Some(42_250));
+
+        // Numeric durations still win over the tag.
+        let numeric = json!({
+            "streams": [{"codec_type": "video", "duration": "42.0", "tags": {"DURATION": "00:00:99.000000000"}}],
+            "format": {"duration": "42.5"}
+        });
+        assert_eq!(parse_ffprobe_json(&numeric, "video").unwrap().duration_ms, Some(42_500));
+    }
+
+    #[test]
+    fn local_wall_clock_mislabeled_as_utc_is_corrected() {
+        // A phone in UTC+8 records 16:32:17 local and writes it as "...Z".
+        let local = Local.with_ymd_and_hms(2025, 6, 1, 16, 32, 17).unwrap();
+        let raw = local.naive_local().format("%Y-%m-%dT%H:%M:%S%.fZ").to_string();
+        let embedded = parse_timestamp(&raw).unwrap();
+        let file_time = local.timestamp_millis();
+        let fixed = correct_local_wall_clock(embedded.clone(), Some(file_time));
+        if local.offset().local_minus_utc() == 0 {
+            // UTC machine: nothing to reinterpret, timestamp is already exact.
+            assert_eq!(fixed.time_ms, embedded.time_ms);
+            return;
+        }
+        assert_eq!(fixed.time_ms, file_time);
+        assert!(fixed.inferred);
+        assert_eq!(fixed.offset_minutes, Some(local.offset().local_minus_utc() / 60));
+
+        // An explicit non-zero offset is already an absolute instant: untouched.
+        let explicit = parse_timestamp("2025-06-01T08:32:17+08:00").unwrap();
+        let kept = correct_local_wall_clock(explicit.clone(), Some(file_time));
+        assert_eq!(kept.time_ms, explicit.time_ms);
+        assert!(!kept.inferred);
+
+        // Without a file reference the literal reading is kept as parsed.
+        assert_eq!(correct_local_wall_clock(embedded.clone(), None).time_ms, embedded.time_ms);
     }
 }

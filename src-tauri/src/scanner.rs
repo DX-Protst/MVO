@@ -194,7 +194,7 @@ pub async fn run_scan(app: AppHandle) -> Result<WorkspaceSnapshot, String> {
     emit_progress(&app, &scan_progress(0, None));
     scan_abort(&app, token, &workspace_id)?;
 
-    let existing = {
+    let (existing, time_rules_current) = {
         let inner = state
             .inner
             .lock()
@@ -202,8 +202,19 @@ pub async fn run_scan(app: AppHandle) -> Result<WorkspaceSnapshot, String> {
         let workspace = inner
             .as_ref()
             .ok_or_else(|| "NO_WORKSPACE".to_string())?;
-        db::list_assets(&workspace.conn).map_err(|error| error.to_string())?
+        let assets = db::list_assets(&workspace.conn).map_err(|error| error.to_string())?;
+        let rules = db::get_meta(&workspace.conn, "time_rules_version")
+            .ok()
+            .flatten()
+            .as_deref()
+            == Some("2");
+        (assets, rules)
     };
+    // One-time re-probe after the time-resolution rules changed (see
+    // media::resolve_time and media::correct_local_wall_clock): unchanged files
+    // are normally skipped, so without this existing workspaces would keep the
+    // wrong capture times forever.
+    let force_reprobe = !time_rules_current;
     let existing_by_path: HashMap<String, AssetRow> = existing
         .iter()
         .cloned()
@@ -231,17 +242,19 @@ pub async fn run_scan(app: AppHandle) -> Result<WorkspaceSnapshot, String> {
         scan_abort(&app, token, &workspace_id)?;
 
         let old_asset = existing_by_path.get(&file.rel_path).cloned();
-        if let Some(old) = &old_asset {
-            if old.status == "ready"
-                && old.file_size == file.file_size
-                && old.file_mtime_ms == file.file_mtime_ms
-            {
-                seen.insert(old.id.clone());
-                processed += 1;
-                if processed == total || processed % emit_every == 0 {
-                    emit_progress(&app, &scan_progress(processed, Some(file.name.clone())));
+        if !force_reprobe {
+            if let Some(old) = &old_asset {
+                if old.status == "ready"
+                    && old.file_size == file.file_size
+                    && old.file_mtime_ms == file.file_mtime_ms
+                {
+                    seen.insert(old.id.clone());
+                    processed += 1;
+                    if processed == total || processed % emit_every == 0 {
+                        emit_progress(&app, &scan_progress(processed, Some(file.name.clone())));
+                    }
+                    continue;
                 }
-                continue;
             }
         }
 
@@ -271,7 +284,14 @@ pub async fn run_scan(app: AppHandle) -> Result<WorkspaceSnapshot, String> {
         }
         let asset_id = asset_id.unwrap_or_else(|| Uuid::new_v4().to_string());
         let cache_file = thumbnail_path(&workspace_path, &asset_id);
-        let keep_existing_thumbnail = reused_rename && cache_file.is_file();
+        // Re-probing an unchanged file (time-rule migration) must not throw
+        // away a thumbnail that is still valid for the same content.
+        let keep_existing_thumbnail = cache_file.is_file()
+            && (reused_rename
+                || (force_reprobe
+                    && old_asset
+                        .as_ref()
+                        .is_some_and(|asset| asset.file_size == file.file_size)));
 
         let probe = media::probe_video(&app, &file.full_path).await;
         scan_abort(&app, token, &workspace_id)?;
@@ -284,6 +304,16 @@ pub async fn run_scan(app: AppHandle) -> Result<WorkspaceSnapshot, String> {
                 } else {
                     info.embedded_time
                 };
+                // Guard against cameras/phones that stamp their local wall clock
+                // as UTC ("...Z"): when re-reading it in the local zone matches
+                // the file's own timestamp, that reading is the real one.
+                let reference_ms = if file.file_mtime_ms > 0 {
+                    Some(file.file_mtime_ms)
+                } else {
+                    file.created_ms
+                };
+                let embedded_time = embedded_time
+                    .map(|time| media::correct_local_wall_clock(time, reference_ms));
                 let resolved = media::resolve_time(
                     embedded_time,
                     file.created_ms,
@@ -426,6 +456,8 @@ pub async fn run_scan(app: AppHandle) -> Result<WorkspaceSnapshot, String> {
             &finished.to_string(),
         )
         .map_err(|error| error.to_string())?;
+        db::set_meta(&workspace.conn, "time_rules_version", "2")
+            .map_err(|error| error.to_string())?;
         workspace.info.last_scanned_at_ms = Some(finished);
         let info = workspace.info.clone();
         build_snapshot(&workspace.conn, &workspace.path, &info)
