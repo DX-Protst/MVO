@@ -171,11 +171,11 @@ Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格�
 
 Windows 安装包构建后位于：
 
-`release/MVO_0.4.4_x64-setup.exe`
+`release/MVO_0.4.5_x64-setup.exe`
 
-同一文件位于 `src-tauri/target/release/bundle/nsis/MVO_0.4.4_x64-setup.exe`；`release/SHA256SUMS.txt` 记录了 SHA-256。最终安装包 SHA-256：`E3810FA5FACCDAC1022C0B950A6259F0C93DA4F080FD2B59FDC15C5F13364A04`。
+同一文件位于 `src-tauri/target/release/bundle/nsis/MVO_0.4.5_x64-setup.exe`；`release/SHA256SUMS.txt` 记录了 SHA-256。最终安装包 SHA-256：`F7ABB4D0919F753DCB2A5A4A1158CDAF7B3AE8E23323E87F29F7A429EAA192F8`。
 
-安装包包含应用可执行文件、FFmpeg/FFprobe 侧载工具、Foundry Local 运行时、图标和许可资源。安装包体积约 101 MiB；体积主要来自 FFmpeg/FFprobe 与本地模型运行时，不包含模型权重和浏览器运行时（使用系统 WebView）。最终发布构建日志显示 NSIS 压缩后的安装包为 100.61 MiB（105,492,517 字节）。0.4.0 的远程、更新与 UI 验证记录保留在上一节，其安装包和校验值可在 GitHub Release v0.4.0 中查看。
+安装包包含应用可执行文件、FFmpeg/FFprobe 侧载工具（`scripts/fetch-windows-sidecars.ps1` 获取的 LGPL 构建）、Foundry Local 运行时、图标和许可资源。安装包体积 88.93 MiB（93,253,951 字节）；体积主要来自 FFmpeg/FFprobe 与本地模型运行时，不包含模型权重和浏览器运行时（使用系统 WebView）。0.4.4 及更早版本的验证记录与安装包校验值可在 GitHub Release 中查看。
 
 ## 尚未验证 / 平台边界
 
