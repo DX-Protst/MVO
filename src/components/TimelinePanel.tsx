@@ -32,6 +32,7 @@ import {
   mediaTypeLabel,
 } from "../lib/format";
 import {
+  buildClipTicks,
   buildTicks,
   clampScrollLeft,
   clampZoom,
@@ -157,13 +158,20 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
   const lanesHeight = timelineLanesHeight(laneCount);
   const laneContentHeight = RULER_HEIGHT + lanesHeight + TIMELINE_BOTTOM_PADDING;
   const totalContentWidth = Math.max(viewWidth, timelineContentWidth);
-  const visibleTimelineWidth = Math.max(
-    120,
-    viewWidth - TIMELINE_LABEL_WIDTH - TIMELINE_EDGE_PADDING_PX * 2,
-  );
   const visibleRange =
     domain && viewWidth > 0
-      ? visibleTimeRange(domain, scroll.left, visibleTimelineWidth, msPerPixel)
+      ? // The time area starts TIMELINE_EDGE_PADDING_PX before domain.startMs,
+      // so the range visible in the viewport is shifted by that padding and
+      // spans everything right of the label column. Passing scroll.left
+      // unshifted (and subtracting the padding twice from the width) made the
+      // "可视范围" readout drift ahead of what is actually on screen as soon as
+      // the timeline was zoomed.
+      visibleTimeRange(
+        domain,
+        scroll.left - TIMELINE_EDGE_PADDING_PX,
+        Math.max(120, viewWidth - TIMELINE_LABEL_WIDTH),
+        msPerPixel,
+      )
       : null;
   const visibleRangeStartMs = visibleRange?.startMs ?? null;
   const visibleRangeEndMs = visibleRange?.endMs ?? null;
@@ -971,6 +979,38 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                     : `${mediaTypeLabel(asset.mediaType)}，轨道 ${lane + 1}，${asset.name}，开始于 ${formatDateTimeSeconds(
                         time,
                       )}，时长 ${formatDuration(asset.durationMs)}${asset.isFavorite ? "，已收藏" : ""}`;
+                  // Mini timeline inside the clip: the clip's own elapsed time.
+                  const clipTicks = isPhoto
+                    ? []
+                    : buildClipTicks(asset.durationMs as number, msPerPixel, width);
+                  const clipRuler =
+                    clipTicks.length > 0 ? (
+                      <span className="timeline-clip-timeline" aria-hidden="true">
+                        {clipTicks.map((tick) => (
+                          <span
+                            key={`tick-${tick.offsetMs}`}
+                            className={`timeline-clip-tick${tick.major ? " is-major" : ""}`}
+                            style={{ left: tick.x }}
+                          />
+                        ))}
+                        {clipTicks.map((tick) =>
+                          tick.label ? (
+                            <span
+                              key={`label-${tick.offsetMs}`}
+                              className="timeline-clip-tick-label"
+                              style={{
+                                // The 0:00 label sits on the clip's rounded left
+                                // edge; nudge it right so the inset accent bar
+                                // and corner radius do not eat its first digit.
+                                left: tick.offsetMs === 0 ? tick.x + 4 : tick.x,
+                              }}
+                            >
+                              {tick.label}
+                            </span>
+                          ) : null,
+                        )}
+                      </span>
+                    ) : null;
                   if (asset.remote) {
                     const remoteDescription = asset.description.trim();
                     const remoteLabel = `远程（${asset.remote.hostname}）${label}${
@@ -1004,19 +1044,22 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                         {...remotePreviewProps(asset)}
                         style={{ left: x, top: timelineRowTop(lane), width } as CSSProperties}
                       >
-                        {width >= 46 ? (
-                          <>
-                            <span className="timeline-clip-kind">
-                              <Cloud size={11} aria-hidden="true" />
-                            </span>
-                            <span className="timeline-clip-name">{asset.name}</span>
-                            {width >= 142 ? (
-                              <span className="timeline-clip-duration">
-                                {formatDuration(asset.durationMs)}
+                        <span className="timeline-clip-head">
+                          {width >= 46 ? (
+                            <>
+                              <span className="timeline-clip-kind">
+                                <Cloud size={11} aria-hidden="true" />
                               </span>
-                            ) : null}
-                          </>
-                        ) : null}
+                              <span className="timeline-clip-name">{asset.name}</span>
+                              {width >= 142 ? (
+                                <span className="timeline-clip-duration">
+                                  {formatDuration(asset.durationMs)}
+                                </span>
+                              ) : null}
+                            </>
+                          ) : null}
+                        </span>
+                        {clipRuler}
                       </div>
                     );
                   }
@@ -1110,19 +1153,22 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                           <Star size={10} fill="currentColor" />
                         </span>
                       ) : null}
-                      {width >= 46 ? (
-                        <>
-                          <span className="timeline-clip-kind">
-                            <MediaKindIcon mediaType={asset.mediaType} size={11} />
-                          </span>
-                          <span className="timeline-clip-name">{asset.name}</span>
-                          {width >= 142 ? (
-                            <span className="timeline-clip-duration">
-                              {formatDuration(asset.durationMs)}
+                      <span className="timeline-clip-head">
+                        {width >= 46 ? (
+                          <>
+                            <span className="timeline-clip-kind">
+                              <MediaKindIcon mediaType={asset.mediaType} size={11} />
                             </span>
-                          ) : null}
-                        </>
-                      ) : null}
+                            <span className="timeline-clip-name">{asset.name}</span>
+                            {width >= 142 ? (
+                              <span className="timeline-clip-duration">
+                                {formatDuration(asset.durationMs)}
+                              </span>
+                            ) : null}
+                          </>
+                        ) : null}
+                      </span>
+                      {clipRuler}
                     </button>
                   );
                 })}

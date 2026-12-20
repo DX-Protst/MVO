@@ -3894,12 +3894,12 @@ a {
 .timeline-clip {
   position: absolute;
   z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  /* Block layout: a head row (icon, name, duration) above the clip's own
+     mini timeline. It used to be a single flex row. */
+  display: block;
   height: 36px;
   margin-top: 1px;
-  padding: 0 7px 0 9px;
+  padding: 0;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--clip-color) 40%, var(--border));
   border-radius: 6px;
@@ -3914,6 +3914,53 @@ a {
   cursor: pointer;
   transition: background var(--motion-fast) var(--ease),
     border-color var(--motion-fast) var(--ease);
+}
+
+.timeline-clip-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 21px;
+  padding: 0 7px 0 9px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* Mini timeline inside a clip: the video's own elapsed time (0:00 at the clip's
+   left edge), on the same ms-per-pixel scale as the main timeline so it lines
+   up with overlapping clips on the neighbouring lanes. */
+.timeline-clip-timeline {
+  position: absolute;
+  left: -1px; /* cancel the 1px border so 0:00 sits exactly on the clip's edge */
+  right: -1px;
+  bottom: 0;
+  height: 15px;
+  pointer-events: none;
+}
+
+.timeline-clip-tick {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  height: 3.5px;
+  background: color-mix(in srgb, var(--clip-color) 55%, transparent);
+}
+
+.timeline-clip-tick.is-major {
+  height: 6px;
+  background: color-mix(in srgb, var(--clip-color) 85%, transparent);
+}
+
+.timeline-clip-tick-label {
+  position: absolute;
+  bottom: 6px;
+  padding-left: 3px;
+  color: var(--text-secondary);
+  font-size: 8px;
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .timeline-clip:hover {
