@@ -32,7 +32,7 @@ import {
   mediaTypeLabel,
 } from "../lib/format";
 import {
-  buildClipTicks,
+  clipRuler,
   buildTicks,
   clampScrollLeft,
   clampZoom,
@@ -99,6 +99,10 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
   } | null>(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [scroll, setScroll] = useState({ left: 0, top: 0 });
+  // Scroll events can fire several times per frame; fold them into one state
+  // update per animation frame so a pan does not re-render the panel (and all
+  // clip rulers) more often than the screen can paint.
+  const scrollFrameRef = useRef(0);
   const [zoom, setZoom] = useState(1);
   const [dragging, setDragging] = useState(false);
   const [panning, setPanning] = useState(false);
@@ -215,7 +219,14 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
     );
     const horizontalStart = scroll.left - 180;
     const horizontalEnd = scroll.left + Math.max(viewport.width, 400) + 180;
-    const result: { asset: Asset; x: number; width: number; lane: number }[] = [];
+    const result: {
+      asset: Asset;
+      x: number;
+      width: number;
+      lane: number;
+      viewStart: number;
+      viewEnd: number;
+    }[] = [];
     for (const asset of eligible) {
       if ((!asset.remote && !visibleIds.has(asset.id)) || asset.laneIndex === null) continue;
       const lane = asset.laneIndex;
@@ -232,7 +243,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
       const hitStart = asset.mediaType === "photo" ? x - 16 : x;
       const hitEnd = asset.mediaType === "photo" ? x + 16 : x + width;
       if (hitEnd < horizontalStart || hitStart > horizontalEnd) continue;
-      result.push({ asset, x, width, lane });
+      result.push({ asset, x, width, lane, viewStart: horizontalStart, viewEnd: horizontalEnd });
     }
     return result;
   }, [domain, eligible, laneCount, msPerPixel, scroll, viewport, visibleIds]);
@@ -445,12 +456,27 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
   };
 
   const handleScroll = () => {
-    const element = scrollRef.current;
-    if (!element) return;
-    setScroll({ left: element.scrollLeft, top: element.scrollTop });
-    setPhotoPreview(null);
-    setRemotePreview(null);
+    if (scrollFrameRef.current) return;
+    scrollFrameRef.current = requestAnimationFrame(() => {
+      scrollFrameRef.current = 0;
+      const element = scrollRef.current;
+      if (!element) return;
+      const left = element.scrollLeft;
+      const top = element.scrollTop;
+      setScroll((previous) =>
+        previous.left === left && previous.top === top ? previous : { left, top },
+      );
+      setPhotoPreview(null);
+      setRemotePreview(null);
+    });
   };
+
+  useEffect(
+    () => () => {
+      if (scrollFrameRef.current) cancelAnimationFrame(scrollFrameRef.current);
+    },
+    [],
+  );
 
   const panByPixels = (delta: number) => {
     const element = scrollRef.current;
@@ -963,7 +989,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                     </div>
                   </div>
                 ))}
-                {visibleClips.map(({ asset, x, width, lane }) => {
+                {visibleClips.map(({ asset, x, width, lane, viewStart, viewEnd }) => {
                   const selected = selectedSet.has(asset.id);
                   const time = asset.captureTimeMs as number;
                   const isPhoto = asset.mediaType === "photo";
@@ -980,37 +1006,44 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                         time,
                       )}，时长 ${formatDuration(asset.durationMs)}${asset.isFavorite ? "，已收藏" : ""}`;
                   // Mini timeline inside the clip: the clip's own elapsed time.
-                  const clipTicks = isPhoto
-                    ? []
-                    : buildClipTicks(asset.durationMs as number, msPerPixel, width);
-                  const clipRuler =
-                    clipTicks.length > 0 ? (
-                      <span className="timeline-clip-timeline" aria-hidden="true">
-                        {clipTicks.map((tick) => (
-                          <span
-                            key={`tick-${tick.offsetMs}`}
-                            className={`timeline-clip-tick${tick.major ? " is-major" : ""}`}
-                            style={{ left: tick.x }}
-                          />
-                        ))}
-                        {clipTicks.map((tick) =>
-                          tick.label ? (
-                            <span
-                              key={`label-${tick.offsetMs}`}
-                              className="timeline-clip-tick-label"
-                              style={{
-                                // The 0:00 label sits on the clip's rounded left
-                                // edge; nudge it right so the inset accent bar
-                                // and corner radius do not eat its first digit.
-                                left: tick.offsetMs === 0 ? tick.x + 4 : tick.x,
-                              }}
-                            >
-                              {tick.label}
-                            </span>
-                          ) : null,
-                        )}
-                      </span>
-                    ) : null;
+                  // Only the labels are DOM nodes (and only for the slice of the
+                  // clip that is on screen); the tick bars are two repeating
+                  // gradients so a wide clip costs the same as a narrow one.
+                  const ruler = isPhoto
+                    ? null
+                    : clipRuler(
+                        asset.durationMs as number,
+                        msPerPixel,
+                        viewStart - x,
+                        viewEnd - x,
+                      );
+                  const clipRulerNode = ruler ? (
+                    <span
+                      className="timeline-clip-timeline"
+                      aria-hidden="true"
+                      style={
+                        {
+                          "--clip-minor-px": `${ruler.minorStepPx}px`,
+                          "--clip-major-px": `${ruler.majorStepPx}px`,
+                        } as CSSProperties
+                      }
+                    >
+                      {ruler.labels.map((tick) => (
+                        <span
+                          key={tick.offsetMs}
+                          className="timeline-clip-tick-label"
+                          style={{
+                            // The 0:00 label sits on the clip's rounded left
+                            // edge; nudge it right so the inset accent bar and
+                            // corner radius do not eat its first digit.
+                            left: tick.offsetMs === 0 ? tick.x + 4 : tick.x,
+                          }}
+                        >
+                          {tick.text}
+                        </span>
+                      ))}
+                    </span>
+                  ) : null;
                   if (asset.remote) {
                     const remoteDescription = asset.description.trim();
                     const remoteLabel = `远程（${asset.remote.hostname}）${label}${
@@ -1059,7 +1092,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                             </>
                           ) : null}
                         </span>
-                        {clipRuler}
+                        {clipRulerNode}
                       </div>
                     );
                   }
@@ -1168,7 +1201,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                           </>
                         ) : null}
                       </span>
-                      {clipRuler}
+                      {clipRulerNode}
                     </button>
                   );
                 })}

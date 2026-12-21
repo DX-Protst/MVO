@@ -3936,19 +3936,24 @@ a {
   bottom: 0;
   height: 15px;
   pointer-events: none;
-}
-
-.timeline-clip-tick {
-  position: absolute;
-  bottom: 0;
-  width: 1px;
-  height: 3.5px;
-  background: color-mix(in srgb, var(--clip-color) 55%, transparent);
-}
-
-.timeline-clip-tick.is-major {
-  height: 6px;
-  background: color-mix(in srgb, var(--clip-color) 85%, transparent);
+  /* Tick bars are two repeating gradients (1px wide), sized by the per-clip
+     steps from timelineMath.clipRuler: minor ticks 4px tall, major ticks 6px.
+     Painting them this way keeps a 10,000px-wide clip at a handful of DOM
+     nodes — one span per label — instead of hundreds of tick elements that
+     re-rendered on every scroll frame. */
+  background-image: linear-gradient(
+      to right,
+      color-mix(in srgb, var(--clip-color) 55%, transparent) 0 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--clip-color) 85%, transparent) 0 1px,
+      transparent 1px
+    );
+  background-repeat: repeat-x, repeat-x;
+  background-size: var(--clip-minor-px, 0) 4px, var(--clip-major-px, 0) 6px;
+  background-position: 0 100%, 0 100%;
 }
 
 .timeline-clip-tick-label {
