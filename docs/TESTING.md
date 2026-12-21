@@ -160,6 +160,12 @@ Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格�
 - 0.1.2 修复了放大后无法直观地左右移动时间的问题：增加空白处拖动平移、标题栏左右按钮、`Shift`+滚轮、横向触控板手势、方向键和抓手光标提示；总览时明确提示需要先放大。真实的 Windows WebView2 中已分别验证这些输入方式。
 - 0.2.0 将素材范围扩展到照片和音频，并增加收藏、类型筛选、原生文件复制、文件重命名、照片悬停预览、时间轴 Ctrl 多选、设置中的中英文界面与 MVO 品牌。旧 v1 工作区会通过 `ALTER TABLE` 自动升级为 v2（旧素材默认为视频且未收藏），升级前保留数据库备份。
 
+### 0.4.6 片段刻度与时间轴性能
+
+- 放大到 819,200% 时片段内标签连续覆盖可见窗口（`0:35 … 1:01`），滚到 1:22 片段的尾部仍有 `1:01 … 1:21`（旧版 240 个刻度截断后尾部为空）。
+- mock 工作区 Chromium 1440×920：深放大时时间轴 DOM 节点从 640–870 降到 102–179；120 帧滚动 p50/p90/p99/max = 7.0/7.2/7.3/7.4 ms，一次放大点击到稳定约 10–14 ms；控制台无错误。
+- 前端 41 项测试、Rust 44 项测试、`tsc --noEmit`、`vite build` 通过。
+
 ## 可访问性与界面检查
 
 - 使用 `scripts/visual-check.mjs`、`interaction-check.mjs`、`responsive-check.mjs`、`feature-check.mjs`、`layout-check.mjs`、`ai-check.mjs`、`ai-i18n-check.mjs`、`ui-v04-check.mjs`、`ui-update-visibility-check.mjs` 在 Chromium 中检查首页、工作区（网格、列表、多选、筛选、搜索、深色、1024px）以及照片/音频、收藏、重命名、复制、下拉菜单、照片悬停、Ctrl 多选、标签折叠/拖拽、列表对齐、素材拖出载荷、AI 整理、内置模型流程、远程工作区入口、信息与更新、更新提示可见性以及中英文切换。
@@ -171,11 +177,11 @@ Rust 测试覆盖：拍摄时间优先级、各种带/不带时区的日期格�
 
 Windows 安装包构建后位于：
 
-`release/MVO_0.4.5_x64-setup.exe`
+`release/MVO_0.4.6_x64-setup.exe`
 
-同一文件位于 `src-tauri/target/release/bundle/nsis/MVO_0.4.5_x64-setup.exe`；`release/SHA256SUMS.txt` 记录了 SHA-256。最终安装包 SHA-256：`F7ABB4D0919F753DCB2A5A4A1158CDAF7B3AE8E23323E87F29F7A429EAA192F8`。
+同一文件位于 `src-tauri/target/release/bundle/nsis/MVO_0.4.6_x64-setup.exe`；`release/SHA256SUMS.txt` 记录了 SHA-256。最终安装包 SHA-256：`B170CA9EE30902D49E13A172A05E12659E0C1E0B246F674D00B21452F6F22DA6`。
 
-安装包包含应用可执行文件、FFmpeg/FFprobe 侧载工具（`scripts/fetch-windows-sidecars.ps1` 获取的 LGPL 构建）、Foundry Local 运行时、图标和许可资源。安装包体积 88.93 MiB（93,253,951 字节）；体积主要来自 FFmpeg/FFprobe 与本地模型运行时，不包含模型权重和浏览器运行时（使用系统 WebView）。0.4.4 及更早版本的验证记录与安装包校验值可在 GitHub Release 中查看。
+安装包包含应用可执行文件、FFmpeg/FFprobe 侧载工具（`scripts/fetch-windows-sidecars.ps1` 获取的 LGPL 构建）、Foundry Local 运行时、图标和许可资源。安装包体积 88.93 MiB（93,250,033 字节）；体积主要来自 FFmpeg/FFprobe 与本地模型运行时，不包含模型权重和浏览器运行时（使用系统 WebView）。0.4.5 及更早版本的验证记录与安装包校验值可在 GitHub Release 中查看。
 
 ## 尚未验证 / 平台边界
 
