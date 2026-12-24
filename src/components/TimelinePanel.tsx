@@ -847,21 +847,26 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
             >
               <ZoomOut size={17} aria-hidden="true" />
             </button>
-            <input
-              type="range"
-              className="zoom-slider"
-              aria-label="时间轴缩放"
-              aria-valuetext={zoomLabel}
-              min={0}
-              max={zoomStops}
-              step="any"
-              value={zoomPosition}
-              disabled={!domain || zoomStops === 0}
+            <div
+              className="zoom-control"
               style={{
                 "--fill": `${zoomStops ? (100 * zoomPosition) / zoomStops : 0}%`,
               } as CSSProperties}
-              onChange={(event) => zoomTo(2 ** event.currentTarget.valueAsNumber)}
-            />
+            >
+              <input
+                type="range"
+                className="zoom-slider"
+                aria-label="时间轴缩放"
+                aria-valuetext={zoomLabel}
+                min={0}
+                max={zoomStops}
+                step="any"
+                value={zoomPosition}
+                disabled={!domain || zoomStops === 0}
+                onChange={(event) => zoomTo(2 ** event.currentTarget.valueAsNumber)}
+              />
+              <span className="zoom-track" aria-hidden="true" />
+            </div>
             <span className="timeline-zoom">{zoomLabel}</span>
             <button
               type="button"

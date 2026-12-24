@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 
+import { GlassFilters } from "./components/GlassFilters";
 import { Toaster } from "./components/Primitives";
 import { AiAnalyzeDialog } from "./components/AiAnalyzeDialog";
 import { AiSettingsDialog } from "./components/AiSettingsDialog";
@@ -101,6 +102,7 @@ export default function App() {
 
   return (
     <div className="app-root">
+      <GlassFilters />
       {view === "home" ? <HomeView /> : <WorkspaceView />}
       <Toaster />
       <SettingsDialog />

@@ -1,9 +1,7 @@
 import {
   Cloud,
-  Folder,
   FolderOpen,
   FolderPlus,
-  FolderX,
   Info,
   MoreHorizontal,
   RefreshCw,
@@ -14,6 +12,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useState } from "react";
 
 import packageJson from "../../package.json";
+import { HomeGlass } from "../components/HomeGlass";
 import { LogoMark, SettingsButton } from "../components/Primitives";
 import { NewWorkspaceDialog } from "../components/WorkspaceDialogs";
 import { api, isTauriRuntime } from "../lib/api";
@@ -21,6 +20,17 @@ import { formatRelativeTime, getErrorMessage } from "../lib/format";
 import { useAppStore } from "../store";
 import { useRemoteStore } from "../remoteStore";
 import type { RecentProject } from "../types";
+
+function ProjectFolder({ available }: { available: boolean }) {
+  return (
+    <svg className="project-mark" width="32" height="28" viewBox="0 0 32 28" fill="none" aria-hidden="true">
+      <path fill="currentColor" d="M1 6a3 3 0 0 1 3-3h7c2 0 3 3 5 3h12a3 3 0 0 1 3 3v13H1z" />
+      <rect x="3" y="8" width="26" height="10" rx="1.75" fill="white" fillOpacity=".92" />
+      <rect className="folder-cover" x="1" y="9.5" width="30" height="16" rx="3" />
+      {!available && <path d="m13.5 15 5 5m0-5-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />}
+    </svg>
+  );
+}
 
 export function HomeView() {
   const recents = useAppStore((state) => state.recents);
@@ -57,6 +67,7 @@ export function HomeView() {
 
   return (
     <div className="home-shell">
+      <HomeGlass />
       <header className="home-header">
         <div className="brand-inline">
           <LogoMark size={32} />
@@ -65,7 +76,7 @@ export function HomeView() {
             <span className="brand-tagline">Multiple Video Organizer</span>
           </div>
         </div>
-        <div className="home-header-actions">
+        <div className="home-header-actions" data-lens="tools">
           <button
             type="button"
             className="button button-ghost button-compact"
@@ -89,18 +100,12 @@ export function HomeView() {
 
       <main className="home-main">
         <section className="home-hero" aria-labelledby="home-title">
-          <div className="sample-strip" aria-hidden="true">
-            {["surf", "chapel", "road", "waterfall", "sunset"].map((frame) => (
-              <div className={`sample-print sample-${frame}`} key={frame}>
-                <span />
-              </div>
-            ))}
-          </div>
           <h1 id="home-title">素材工作区</h1>
           <div className="home-actions">
             <button
               type="button"
               className="button button-accent button-large"
+              data-lens="create"
               onClick={() => setNewWorkspaceOpen(true)}
               disabled={busy}
             >
@@ -110,6 +115,7 @@ export function HomeView() {
             <button
               type="button"
               className="button button-secondary button-large"
+              data-lens="open"
               onClick={() => void chooseAndOpen("选择已有工作区文件夹")}
               disabled={busy || choosing}
             >
@@ -119,7 +125,7 @@ export function HomeView() {
           </div>
         </section>
 
-        <section className="recent-section" aria-labelledby="recent-title">
+        <section className="recent-section" data-lens="recents" aria-labelledby="recent-title">
           <div className="section-heading">
             <h2 id="recent-title">
               最近项目
@@ -184,11 +190,7 @@ export function HomeView() {
                     <span className="sr-only">
                       {record.available ? "打开项目：" : "重新定位项目："}
                     </span>
-                    {record.available ? (
-                      <Folder className="project-mark" size={23} strokeWidth={1.55} aria-hidden="true" />
-                    ) : (
-                      <FolderX className="project-mark" size={23} strokeWidth={1.55} aria-hidden="true" />
-                    )}
+                    <ProjectFolder available={record.available} />
                     <span className="recent-info" data-no-translate="">
                       <strong>{record.name}</strong>
                       <span className="recent-path" title={record.path}>{record.path}</span>
