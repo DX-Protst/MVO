@@ -11,6 +11,13 @@ try {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("http://127.0.0.1:1420/", { waitUntil: "networkidle" });
+  const print = page.locator(".sample-road");
+  const printBox = await print.boundingBox();
+  await page.mouse.move(printBox.x + printBox.width / 2, printBox.y + printBox.height - 1);
+  await expect.poll(() => print.locator("span").evaluate((el) =>
+    el.getBoundingClientRect().top < el.parentElement.getBoundingClientRect().top,
+  )).toBe(true);
+  await page.mouse.move(0, 0);
   await page.getByRole("button", { name: "打开设置" }).click();
   await page.getByRole("radio", { name: "浅色" }).click();
   await page.waitForTimeout(600);
@@ -18,6 +25,19 @@ try {
 
   await page.getByRole("button", { name: "完成" }).click();
   await page.locator(".recent-main").first().click();
+  const first = page.locator(".asset-card-main").first();
+  await first.click();
+  await expect(page.locator(".asset-card.is-selected")).toHaveCount(1);
+  const clearance = await first.locator(".asset-thumb-wrap").evaluate((el) => {
+    const style = getComputedStyle(el);
+    return el.getBoundingClientRect().top - el.closest(".asset-scroll").getBoundingClientRect().top
+      - parseFloat(style.outlineWidth) - parseFloat(style.outlineOffset);
+  });
+  expect(clearance).toBeGreaterThanOrEqual(0);
+  await page.getByRole("button", { name: "取消选择", exact: true }).click();
+  const help = page.locator(".overview-help details").last();
+  await help.locator("summary").click();
+  await expect(help.locator("p")).toBeVisible();
   const search = page.getByRole("searchbox");
   await search.fill("Day3");
   await page.getByRole("button", { name: "清空搜索内容" }).click();

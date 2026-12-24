@@ -42,6 +42,7 @@ const TAGS: Tag[] = [
 const tagId = (name: string) => TAGS.find((tag) => tag.name === name)?.id ?? name;
 
 type Seed = {
+  frame?: number;
   name: string;
   folder: string;
   start: string;
@@ -60,37 +61,37 @@ type Seed = {
 };
 
 const SEEDS: Seed[] = [
-  { name: "01_海岸日出_航拍.MP4", folder: "Day 1 · 海岸线", start: "2025-05-10T08:05:10+08:00", duration: 72_000, tags: ["景色", "海岸", "航拍", "精选"], size: 634_000_000, width: 3840, height: 2160, codec: "hevc", favorite: true },
-  { name: "02_海岸日出_延时.MOV", folder: "Day 1 · 海岸线", start: "2025-05-10T08:05:55+08:00", duration: 82_000, tags: ["景色", "海岸", "氛围"], size: 1_260_000_000, width: 3840, height: 2160, codec: "prores" },
-  { name: "03_浪花拍岸_近景.MOV", folder: "Day 1 · 海岸线", start: "2025-05-10T08:06:12+08:00", duration: 36_000, tags: ["景色", "海岸"], size: 498_000_000, width: 3840, height: 2160, codec: "prores" },
-  { name: "04_浪花_慢动作.MP4", folder: "Day 1 · 海岸线", start: "2025-05-10T08:07:20+08:00", duration: 48_000, tags: ["景色", "海岸", "氛围"], size: 188_000_000, source: "file_created" },
-  { name: "05_礁石上的海鸥.MP4", folder: "Day 1 · 海岸线", start: "2025-05-10T08:12:00+08:00", duration: 28_000, tags: ["景色", "海岸"], size: 102_000_000, width: 1920, height: 1080 },
-  { name: "06_沙滩行走_跟拍.MP4", folder: "Day 1 · 海岸线", start: "2025-05-10T08:26:30+08:00", duration: 54_000, tags: ["人物", "海岸"], size: 203_000_000 },
-  { name: "07_朋友看海_抓拍.MOV", folder: "Day 1 · 海岸线", start: "2025-05-10T08:30:00+08:00", duration: 41_000, tags: ["人物", "海岸", "待补拍"], size: 311_000_000, width: 3840, height: 2160, codec: "prores" },
-  { name: "08_海边咖啡_空镜.MP4", folder: "Day 1 · 海岸线", start: "2025-05-10T08:45:00+08:00", duration: 62_000, tags: ["氛围", "海岸", "精选"], size: 164_000_000 },
-  { name: "09_遗失的素材.MP4", folder: "Day 1 · 海岸线", start: "2025-05-10T09:00:00+08:00", duration: 30_000, tags: ["景色", "海岸"], size: 95_000_000, status: "missing" },
+  { frame: 3, name: "01_海岸日出_航拍.MP4", folder: "Day 1 · 海岸线", start: "2025-05-10T08:05:10+08:00", duration: 72_000, tags: ["景色", "海岸", "航拍", "精选"], size: 634_000_000, width: 3840, height: 2160, codec: "hevc", favorite: true },
+  { frame: 0, name: "02_海岸日出_延时.MOV", folder: "Day 1 · 海岸线", start: "2025-05-10T08:05:55+08:00", duration: 82_000, tags: ["景色", "海岸", "氛围"], size: 1_260_000_000, width: 3840, height: 2160, codec: "prores" },
+  { frame: 0, name: "03_浪花拍岸_近景.MOV", folder: "Day 1 · 海岸线", start: "2025-05-10T08:06:12+08:00", duration: 36_000, tags: ["景色", "海岸"], size: 498_000_000, width: 3840, height: 2160, codec: "prores" },
+  { frame: 3, name: "04_浪花_慢动作.MP4", folder: "Day 1 · 海岸线", start: "2025-05-10T08:07:20+08:00", duration: 48_000, tags: ["景色", "海岸", "氛围"], size: 188_000_000, source: "file_created" },
+  { frame: 10, name: "05_礁石上的海鸥.MP4", folder: "Day 1 · 海岸线", start: "2025-05-10T08:12:00+08:00", duration: 28_000, tags: ["景色", "海岸"], size: 102_000_000, width: 1920, height: 1080 },
+  { frame: 2, name: "06_沙滩行走_跟拍.MP4", folder: "Day 1 · 海岸线", start: "2025-05-10T08:26:30+08:00", duration: 54_000, tags: ["人物", "海岸"], size: 203_000_000 },
+  { frame: 10, name: "07_朋友看海_抓拍.MOV", folder: "Day 1 · 海岸线", start: "2025-05-10T08:30:00+08:00", duration: 41_000, tags: ["人物", "海岸", "待补拍"], size: 311_000_000, width: 3840, height: 2160, codec: "prores" },
+  { frame: 6, name: "08_海边咖啡_空镜.MP4", folder: "Day 1 · 海岸线", start: "2025-05-10T08:45:00+08:00", duration: 62_000, tags: ["氛围", "海岸", "精选"], size: 164_000_000 },
+  { frame: 0, name: "09_遗失的素材.MP4", folder: "Day 1 · 海岸线", start: "2025-05-10T09:00:00+08:00", duration: 30_000, tags: ["景色", "海岸"], size: 95_000_000, status: "missing" },
   { name: "损坏的短片.avi", folder: "Day 1 · 海岸线", start: "2025-05-10T09:05:00+08:00", duration: null, tags: [], status: "invalid", source: "file_modified", size: 17_400_000, error: "无法读取视频索引：moov atom not found", thumbnail: false },
-  { name: "Day2_晨雾山谷_航拍.MP4", folder: "Day 2 · 山路", start: "2025-05-11T06:50:00+08:00", duration: 145_000, tags: ["景色", "山路", "航拍", "精选"], size: 905_000_000, width: 3840, height: 2160, codec: "hevc" },
-  { name: "Day2_溪流_慢门.MOV", folder: "Day 2 · 山路", start: "2025-05-11T06:51:10+08:00", duration: 70_000, tags: ["景色", "山路", "氛围"], size: 720_000_000, width: 3840, height: 2160, codec: "prores" },
-  { name: "Day2_云开雾散_延时.MOV", folder: "Day 2 · 山路", start: "2025-05-11T06:53:00+08:00", duration: 245_000, tags: ["景色", "山路", "氛围", "精选"], size: 1_540_000_000, width: 3840, height: 2160, codec: "prores", favorite: true },
-  { name: "Day2_徒步背影_人物.MP4", folder: "Day 2 · 山路", start: "2025-05-11T07:40:00+08:00", duration: 55_000, tags: ["人物", "山路"], size: 212_000_000 },
-  { name: "Day2_山腰休息_花絮.MOV", folder: "Day 2 · 山路", start: "2025-05-11T07:44:20+08:00", duration: 42_000, tags: ["人物", "山路", "氛围"], size: 286_000_000 },
-  { name: "Day2_山顶合照_人物.MP4", folder: "Day 2 · 山路", start: "2025-05-11T10:25:00+08:00", duration: 33_000, tags: ["人物", "山路", "精选"], size: 127_000_000 },
-  { name: "Day2_草地野餐_航拍.MP4", folder: "Day 2 · 山路", start: "2025-05-11T10:28:00+08:00", duration: 60_000, tags: ["景色", "山路", "航拍", "美食"], size: 350_000_000 },
-  { name: "Day3_红顶小屋_空镜.MP4", folder: "Day 3 · 村落", start: "2025-05-12T07:10:00+08:00", duration: 48_000, tags: ["景色", "村落"], size: 151_000_000 },
-  { name: "Day3_渔港早晨_航拍.MP4", folder: "Day 3 · 村落", start: "2025-05-12T07:14:00+08:00", duration: 78_000, tags: ["景色", "村落", "海岸", "航拍", "精选"], size: 501_000_000, width: 3840, height: 2160, codec: "hevc" },
-  { name: "Day3_手工面包_特写.MOV", folder: "Day 3 · 村落", start: "2025-05-12T08:02:00+08:00", duration: 52_000, tags: ["美食", "村落", "精选"], size: 304_000_000 },
-  { name: "Day3_咖啡馆_氛围.MP4", folder: "Day 3 · 村落", start: "2025-05-12T08:15:00+08:00", duration: 64_000, tags: ["氛围", "村落", "美食"], size: 176_000_000 },
-  { name: "Day3_老乡交谈_人物.MP4", folder: "Day 3 · 村落", start: "2025-05-12T09:20:00+08:00", duration: 120_000, tags: ["人物", "村落", "待补拍"], size: 405_000_000 },
-  { name: "Day3_返程公路_车窗.MP4", folder: "Day 3 · 村落", start: "2025-05-12T14:20:00+08:00", duration: 87_000, tags: ["景色", "山路", "氛围"], size: 236_000_000, source: "file_modified" },
-  { name: "Day3_路边随手拍.MP4", folder: "Day 3 · 村落", start: "2025-05-12T14:35:00+08:00", duration: 32_000, tags: [], size: 92_000_000, source: "file_created", inferred: true },
-  { name: "Day1_海岸日落_照片.jpg", folder: "Day 1 · 海岸线", start: "2025-05-10T08:06:05+08:00", duration: null, tags: ["景色", "海岸", "精选"], size: 6_400_000, width: 4000, height: 3000, codec: "jpeg", favorite: true },
+  { frame: 9, name: "Day2_晨雾山谷_航拍.MP4", folder: "Day 2 · 山路", start: "2025-05-11T06:50:00+08:00", duration: 145_000, tags: ["景色", "山路", "航拍", "精选"], size: 905_000_000, width: 3840, height: 2160, codec: "hevc" },
+  { frame: 9, name: "Day2_溪流_慢门.MOV", folder: "Day 2 · 山路", start: "2025-05-11T06:51:10+08:00", duration: 70_000, tags: ["景色", "山路", "氛围"], size: 720_000_000, width: 3840, height: 2160, codec: "prores" },
+  { frame: 4, name: "Day2_云开雾散_延时.MOV", folder: "Day 2 · 山路", start: "2025-05-11T06:53:00+08:00", duration: 245_000, tags: ["景色", "山路", "氛围", "精选"], size: 1_540_000_000, width: 3840, height: 2160, codec: "prores", favorite: true },
+  { frame: 2, name: "Day2_徒步背影_人物.MP4", folder: "Day 2 · 山路", start: "2025-05-11T07:40:00+08:00", duration: 55_000, tags: ["人物", "山路"], size: 212_000_000 },
+  { frame: 11, name: "Day2_山腰休息_花絮.MOV", folder: "Day 2 · 山路", start: "2025-05-11T07:44:20+08:00", duration: 42_000, tags: ["人物", "山路", "氛围"], size: 286_000_000 },
+  { frame: 2, name: "Day2_山顶合照_人物.MP4", folder: "Day 2 · 山路", start: "2025-05-11T10:25:00+08:00", duration: 33_000, tags: ["人物", "山路", "精选"], size: 127_000_000 },
+  { frame: 9, name: "Day2_草地野餐_航拍.MP4", folder: "Day 2 · 山路", start: "2025-05-11T10:28:00+08:00", duration: 60_000, tags: ["景色", "山路", "航拍", "美食"], size: 350_000_000 },
+  { frame: 1, name: "Day3_红顶小屋_空镜.MP4", folder: "Day 3 · 村落", start: "2025-05-12T07:10:00+08:00", duration: 48_000, tags: ["景色", "村落"], size: 151_000_000 },
+  { frame: 8, name: "Day3_渔港早晨_航拍.MP4", folder: "Day 3 · 村落", start: "2025-05-12T07:14:00+08:00", duration: 78_000, tags: ["景色", "村落", "海岸", "航拍", "精选"], size: 501_000_000, width: 3840, height: 2160, codec: "hevc" },
+  { frame: 7, name: "Day3_手工面包_特写.MOV", folder: "Day 3 · 村落", start: "2025-05-12T08:02:00+08:00", duration: 52_000, tags: ["美食", "村落", "精选"], size: 304_000_000 },
+  { frame: 6, name: "Day3_咖啡馆_氛围.MP4", folder: "Day 3 · 村落", start: "2025-05-12T08:15:00+08:00", duration: 64_000, tags: ["氛围", "村落", "美食"], size: 176_000_000 },
+  { frame: 5, name: "Day3_老乡交谈_人物.MP4", folder: "Day 3 · 村落", start: "2025-05-12T09:20:00+08:00", duration: 120_000, tags: ["人物", "村落", "待补拍"], size: 405_000_000 },
+  { frame: 4, name: "Day3_返程公路_车窗.MP4", folder: "Day 3 · 村落", start: "2025-05-12T14:20:00+08:00", duration: 87_000, tags: ["景色", "山路", "氛围"], size: 236_000_000, source: "file_modified" },
+  { frame: 11, name: "Day3_路边随手拍.MP4", folder: "Day 3 · 村落", start: "2025-05-12T14:35:00+08:00", duration: 32_000, tags: [], size: 92_000_000, source: "file_created", inferred: true },
+  { frame: 3, name: "Day1_海岸日落_照片.jpg", folder: "Day 1 · 海岸线", start: "2025-05-10T08:06:05+08:00", duration: null, tags: ["景色", "海岸", "精选"], size: 6_400_000, width: 4000, height: 3000, codec: "jpeg", favorite: true },
   { name: "Day1_浪声环境录音.m4a", folder: "Day 1 · 海岸线", start: "2025-05-10T08:06:25+08:00", duration: 48_000, tags: ["氛围", "海岸"], size: 1_100_000, codec: "aac", favorite: true },
-  { name: "Day2_山顶合照_照片.jpg", folder: "Day 2 · 山路", start: "2025-05-11T10:25:30+08:00", duration: null, tags: ["人物", "山路", "精选"], size: 7_200_000, width: 6000, height: 4000, codec: "jpeg" },
+  { frame: 2, name: "Day2_山顶合照_照片.jpg", folder: "Day 2 · 山路", start: "2025-05-11T10:25:30+08:00", duration: null, tags: ["人物", "山路", "精选"], size: 7_200_000, width: 6000, height: 4000, codec: "jpeg" },
   { name: "Day2_现场风声.m4a", folder: "Day 2 · 山路", start: "2025-05-11T06:50:30+08:00", duration: 95_000, tags: ["氛围", "山路"], size: 2_300_000, codec: "aac" },
-  { name: "Day3_红顶小屋_照片.jpg", folder: "Day 3 · 村落", start: "2025-05-12T07:10:20+08:00", duration: null, tags: ["景色", "村落", "精选"], size: 5_800_000, width: 4800, height: 3200, codec: "jpeg", favorite: true },
+  { frame: 1, name: "Day3_红顶小屋_照片.jpg", folder: "Day 3 · 村落", start: "2025-05-12T07:10:20+08:00", duration: null, tags: ["景色", "村落", "精选"], size: 5_800_000, width: 4800, height: 3200, codec: "jpeg", favorite: true },
   { name: "Day3_面包店环境声.wav", folder: "Day 3 · 村落", start: "2025-05-12T08:02:10+08:00", duration: 64_000, tags: ["氛围", "美食", "村落"], size: 8_800_000, codec: "pcm_s16le" },
-  { name: "Day3_手工面包特写.jpg", folder: "Day 3 · 村落", start: "2025-05-12T08:02:30+08:00", duration: null, tags: ["美食", "村落"], size: 4_900_000, width: 4000, height: 3000, codec: "jpeg" },
+  { frame: 7, name: "Day3_手工面包特写.jpg", folder: "Day 3 · 村落", start: "2025-05-12T08:02:30+08:00", duration: null, tags: ["美食", "村落"], size: 4_900_000, width: 4000, height: 3000, codec: "jpeg" },
 ];
 
 function mediaTypeForName(name: string): Asset["mediaType"] {
@@ -142,13 +143,16 @@ function assignLanes(assets: Asset[]): { laneCount: number; lanes: Map<string, n
   return { laneCount: laneEnds.length, lanes };
 }
 
+const assetIdAt = (index: number) => `asset-${String(index + 1).padStart(2, "0")}`;
+const sampleFrames = new Map(SEEDS.map((seed, index) => [assetIdAt(index), seed.frame]));
+
 function makeAssets(): Asset[] {
   const base = SEEDS.map((seed, index): Asset => {
     const start = T(seed.start);
     const mediaType = mediaTypeForName(seed.name);
     const isInvalid = seed.status === "invalid";
     return {
-      id: `asset-${String(index + 1).padStart(2, "0")}`,
+      id: assetIdAt(index),
       fingerprint: `mock-fp-${String(index + 1).padStart(2, "0")}`,
       relativePath: `${seed.folder}/${seed.name}`,
       name: seed.name,
@@ -321,42 +325,33 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function thumbSvg(asset: Asset): string {
-  const hash = [...asset.id].reduce((sum, char) => sum + char.charCodeAt(0), 0);
-  const names = asset.tagIds.map((id) => TAGS.find((tag) => tag.id === id)?.name);
-  let palette: string[];
-  let scene: "coast" | "mountain" | "village" | "table";
-  if (names.includes("海岸")) {
-    palette = ["#123554", "#3E7C9C", "#F2B778", "#0A3048", "#16506A", "#061D2C"];
-    scene = "coast";
-  } else if (names.includes("村落")) {
-    palette = ["#28423F", "#8E9C74", "#FFD596", "#344A35", "#50684D", "#102521"];
-    scene = "village";
-  } else if (names.includes("山路")) {
-    palette = ["#53848A", "#A5C0B5", "#FFE1B3", "#274D41", "#3E6B56", "#12302A"];
-    scene = "mountain";
-  } else if (names.includes("美食")) {
-    palette = ["#61382A", "#C48254", "#FFE0A3", "#5E2D24", "#844731", "#2A1712"];
-    scene = "table";
-  } else {
-    palette = ["#315B63", "#91B6AF", "#FFE0A3", "#244B46", "#3B6860", "#102C29"];
-    scene = "mountain";
+// The offline demo shares a single sheet with the welcome screen. Keep the
+// frame on the seed so renaming an asset or changing its tags cannot change it.
+let demoSheet: Promise<HTMLImageElement> | undefined;
+
+async function sampleThumbnail(frame: number): Promise<string | null> {
+  if (!demoSheet) {
+    const image = new Image();
+    image.src = "/iceland.webp";
+    demoSheet = image.decode().then(() => image).catch((error) => {
+      demoSheet = undefined;
+      throw error;
+    });
   }
-  if (hash % 3 === 0) palette = [palette[1], palette[0], palette[2], palette[4], palette[3], palette[5]];
-  const sunX = 100 + (hash % 260);
-  const sunY = 56 + (hash % 34);
-  let foreground = "";
-  if (scene === "coast") {
-    foreground = `<rect y="168" width="480" height="102" fill="${palette[4]}"/><path d="M0 186 Q40 176 80 186 T160 186 T240 186 T320 186 T400 186 T480 186 V196 H0Z" fill="#D5E8E6" opacity=".42"/><path d="M0 211 Q60 198 120 211 T240 211 T360 211 T480 211 V270 H0Z" fill="${palette[5]}" opacity=".84"/><path d="M318 270 L348 170 L372 148 L396 166 L430 270Z" fill="${palette[3]}"/>`;
-  } else if (scene === "village") {
-    foreground = `<path d="M0 211 Q90 177 195 198 T360 183 T480 201 V270 H0Z" fill="${palette[3]}"/><g fill="${palette[4]}"><rect x="98" y="157" width="56" height="50"/><path d="M88 161 L126 128 L164 161Z" fill="${palette[2]}" opacity=".86"/><rect x="114" y="175" width="16" height="32" fill="${palette[5]}"/><rect x="318" y="147" width="60" height="56"/><path d="M306 151 L348 115 L390 151Z" fill="${palette[2]}" opacity=".85"/><rect x="338" y="171" width="14" height="32" fill="${palette[5]}"/></g>`;
-  } else if (scene === "table") {
-    foreground = `<rect x="72" y="142" width="250" height="90" rx="45" fill="${palette[3]}"/><rect x="88" y="151" width="218" height="72" rx="36" fill="${palette[2]}" opacity=".34"/><circle cx="187" cy="187" r="34" fill="${palette[4]}"/><circle cx="350" cy="172" r="24" fill="${palette[2]}" opacity=".55"/><path d="M378 219 h70" stroke="${palette[2]}" stroke-width="8" stroke-linecap="round" opacity=".5"/>`;
-  } else {
-    foreground = `<path d="M0 232 L102 126 L168 190 L264 96 L371 199 L426 153 L480 200 V270 H0Z" fill="${palette[4]}"/><path d="M0 251 L144 162 L228 225 L310 161 L480 235 V270 H0Z" fill="${palette[3]}"/><path d="M264 96 L285 121 L267 119 L257 127 L241 122Z" fill="#EEF7F2" opacity=".8"/>`;
-  }
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270" viewBox="0 0 480 270"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${palette[0]}"/><stop offset=".68" stop-color="${palette[1]}"/><stop offset="1" stop-color="${palette[2]}"/></linearGradient><radialGradient id="v" cx=".5" cy=".4" r=".7"><stop stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/></radialGradient></defs><rect width="480" height="270" fill="url(#g)"/><circle cx="${sunX}" cy="${sunY}" r="${26 + (hash % 15)}" fill="${palette[2]}" opacity=".9"/>${foreground}<rect width="480" height="270" fill="url(#v)"/></svg>`;
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  const sheet = await demoSheet;
+  const canvas = document.createElement("canvas");
+  canvas.width = 480;
+  canvas.height = 270;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  const width = sheet.naturalWidth / 3;
+  const height = sheet.naturalHeight / 4;
+  // Keep the sample just inside each edge to avoid bleeding between frames.
+  context.drawImage(
+    sheet, (frame % 3) * width + 2, Math.floor(frame / 3) * height + 2,
+    width - 4, height - 4, 0, 0, canvas.width, canvas.height,
+  );
+  return canvas.toDataURL("image/jpeg", 0.92);
 }
 
 function snapshotDelay(project: MockProject): WorkspaceSnapshot {
@@ -561,7 +556,9 @@ export const mockApi = {
     const project = requireActive();
     const asset = project.assets.find((item) => item.id === assetId);
     if (!asset || !asset.thumbnailAvailable) return null;
-    if (!thumbnailCache.has(assetId)) thumbnailCache.set(assetId, thumbSvg(asset));
+    const frame = sampleFrames.get(assetId);
+    if (frame === undefined) return null;
+    if (!thumbnailCache.has(assetId)) thumbnailCache.set(assetId, await sampleThumbnail(frame));
     return thumbnailCache.get(assetId) ?? null;
   },
   async rebuildThumbnail(id: string): Promise<WorkspaceSnapshot> {

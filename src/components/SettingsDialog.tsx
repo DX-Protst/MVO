@@ -48,7 +48,6 @@ export function SettingsDialog() {
             </span>
             <div>
               <h3 id="settings-theme-heading">外观</h3>
-              <p>选择界面的明暗主题。</p>
             </div>
           </div>
           <div className="segmented settings-options" role="radiogroup" aria-label="外观">
@@ -78,7 +77,6 @@ export function SettingsDialog() {
             </span>
             <div>
               <h3 id="settings-language-heading">界面语言</h3>
-              <p>选择菜单、标签和提示文字的语言。</p>
             </div>
           </div>
           <div className="segmented settings-options" role="radiogroup" aria-label="界面语言">
@@ -99,28 +97,25 @@ export function SettingsDialog() {
             })}
           </div>
         </section>
-        <section className="settings-card settings-card-wide settings-ai-card" aria-labelledby="settings-ai-heading">
+        <section className="settings-card" aria-labelledby="settings-ai-heading">
           <div className="settings-card-heading">
             <span className="settings-card-icon" aria-hidden="true">
               <Sparkles size={17} />
             </span>
             <div>
               <h3 id="settings-ai-heading">AI 服务</h3>
-              <p>使用本地或云端模型，为视频、照片和音频生成描述和分组标签。</p>
+              <p>
+                {aiSettings
+                  ? `${aiSettings.mode === "local" ? "本地" : "云端"} · ${aiSettings.provider} · ${aiSettings.visionModel || aiSettings.audioModel || "未选择模型"}`
+                  : "AI 服务尚未配置"}
+              </p>
             </div>
           </div>
-          <div className="settings-ai-summary">
-            <span>
-              {aiSettings
-                ? `${aiSettings.mode === "local" ? "本地" : "云端"} · ${aiSettings.provider} · ${aiSettings.visionModel || aiSettings.audioModel || "未选择模型"}`
-                : "AI 服务尚未配置"}
-            </span>
-            <button type="button" className="button button-secondary button-compact" onClick={openAiSettings}>
-              配置 AI 服务
-            </button>
-          </div>
+          <button type="button" className="button button-secondary button-compact" onClick={openAiSettings}>
+            配置 AI 服务
+          </button>
         </section>
-        <section className="settings-card settings-card-wide" aria-labelledby="settings-about-heading">
+        <section className="settings-card" aria-labelledby="settings-about-heading">
           <div className="settings-card-heading">
             <span className="settings-card-icon" aria-hidden="true">
               <Info size={17} />
@@ -130,12 +125,9 @@ export function SettingsDialog() {
               <p>版本 {packageJson.version} · 作者 GodWen · 社交链接与版本更新。</p>
             </div>
           </div>
-          <div className="settings-ai-summary">
-            <span>MVO {packageJson.version}</span>
-            <button type="button" className="button button-secondary button-compact" onClick={openAbout}>
-              信息与更新
-            </button>
-          </div>
+          <button type="button" className="button button-secondary button-compact" onClick={openAbout}>
+            信息与更新
+          </button>
         </section>
       </div>
     </DialogShell>

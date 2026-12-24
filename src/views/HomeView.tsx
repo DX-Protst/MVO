@@ -1,7 +1,9 @@
 import {
   Cloud,
+  Folder,
   FolderOpen,
   FolderPlus,
+  FolderX,
   Info,
   MoreHorizontal,
   RefreshCw,
@@ -57,7 +59,7 @@ export function HomeView() {
     <div className="home-shell">
       <header className="home-header">
         <div className="brand-inline">
-          <LogoMark size={34} />
+          <LogoMark size={32} />
           <div className="brand-copy">
             <span className="brand-name">MVO</span>
             <span className="brand-tagline">Multiple Video Organizer</span>
@@ -66,7 +68,7 @@ export function HomeView() {
         <div className="home-header-actions">
           <button
             type="button"
-            className="button button-secondary button-compact"
+            className="button button-ghost button-compact"
             onClick={() => openRemoteDialog("server")}
           >
             <Cloud size={14} aria-hidden="true" />
@@ -87,44 +89,51 @@ export function HomeView() {
 
       <main className="home-main">
         <section className="home-hero" aria-labelledby="home-title">
-          <div className="home-hero-copy">
-            <img className="home-symbol" src="/favicon.svg" alt="" />
-            <h1 id="home-title">素材工作区</h1>
-            <p className="home-lead">用标签整理视频、照片和音频，按拍摄时间对齐多机位素材。</p>
-            <div className="home-actions">
-              <button
-                type="button"
-                className="button button-accent button-large"
-                onClick={() => setNewWorkspaceOpen(true)}
-                disabled={busy}
-              >
-                <FolderPlus size={18} aria-hidden="true" />
-                新建项目工作区
-              </button>
-              <button
-                type="button"
-                className="button button-secondary button-large"
-                onClick={() => void chooseAndOpen("选择已有工作区文件夹")}
-                disabled={busy || choosing}
-              >
-                <FolderOpen size={18} aria-hidden="true" />
-                {choosing ? "正在选择…" : "打开已有工作区"}
-              </button>
-            </div>
+          <div className="sample-strip" aria-hidden="true">
+            {["surf", "chapel", "road", "waterfall", "sunset"].map((frame) => (
+              <div className={`sample-print sample-${frame}`} key={frame}>
+                <span />
+              </div>
+            ))}
+          </div>
+          <h1 id="home-title">素材工作区</h1>
+          <div className="home-actions">
+            <button
+              type="button"
+              className="button button-accent button-large"
+              onClick={() => setNewWorkspaceOpen(true)}
+              disabled={busy}
+            >
+              <FolderPlus size={18} aria-hidden="true" />
+              新建项目工作区
+            </button>
+            <button
+              type="button"
+              className="button button-secondary button-large"
+              onClick={() => void chooseAndOpen("选择已有工作区文件夹")}
+              disabled={busy || choosing}
+            >
+              <FolderOpen size={18} aria-hidden="true" />
+              {choosing ? "正在选择…" : "打开已有工作区"}
+            </button>
           </div>
         </section>
 
         <section className="recent-section" aria-labelledby="recent-title">
           <div className="section-heading">
-            <h2 id="recent-title">最近项目</h2>
+            <h2 id="recent-title">
+              最近项目
+              {recents.length > 0 && <span className="project-count">{recents.length}</span>}
+            </h2>
             <button
               type="button"
-              className="button button-ghost button-compact"
+              className="icon-button"
+              aria-label="刷新列表"
+              title="刷新列表"
               onClick={() => void refreshRecents()}
               disabled={booting}
             >
               <RefreshCw size={15} aria-hidden="true" />
-              刷新列表
             </button>
           </div>
 
@@ -175,7 +184,11 @@ export function HomeView() {
                     <span className="sr-only">
                       {record.available ? "打开项目：" : "重新定位项目："}
                     </span>
-                    <span className="project-mark" aria-hidden="true" />
+                    {record.available ? (
+                      <Folder className="project-mark" size={23} strokeWidth={1.55} aria-hidden="true" />
+                    ) : (
+                      <FolderX className="project-mark" size={23} strokeWidth={1.55} aria-hidden="true" />
+                    )}
                     <span className="recent-info" data-no-translate="">
                       <strong>{record.name}</strong>
                       <span className="recent-path" title={record.path}>{record.path}</span>
@@ -218,18 +231,19 @@ export function HomeView() {
               ))}
             </div>
           )}
-          {!isTauriRuntime() ? (
-            <p className="demo-note">当前是浏览器演示模式，素材、缩略图与标签均为示例数据。</p>
-          ) : null}
         </section>
       </main>
 
       <footer className="home-footer">
-        <span>
-          <ShieldCheck size={14} aria-hidden="true" />
-          数据只保存在你的电脑和工作区文件夹中
-        </span>
-        <span>MVO {packageJson.version} · Multiple Video Organizer</span>
+        {isTauriRuntime() ? (
+          <span>
+            <ShieldCheck size={14} aria-hidden="true" />
+            数据只保存在你的电脑和工作区文件夹中
+          </span>
+        ) : (
+          <span>当前是浏览器演示模式，素材、缩略图与标签均为示例数据。</span>
+        )}
+        <span>MVO {packageJson.version}</span>
       </footer>
 
       <NewWorkspaceDialog open={newWorkspaceOpen} onOpenChange={setNewWorkspaceOpen} />
