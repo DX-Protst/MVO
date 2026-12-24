@@ -92,7 +92,7 @@ export function DialogShell({
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" />
-        <Dialog.Content className={`dialog-content dialog-${size}`}>
+        <Dialog.Content data-light="panel" className={`dialog-content dialog-${size}`}>
           <div className="dialog-header">
             <div>
               <Dialog.Title className="dialog-title">{title}</Dialog.Title>

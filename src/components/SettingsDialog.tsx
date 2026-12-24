@@ -50,7 +50,7 @@ export function SettingsDialog() {
               <h3 id="settings-theme-heading">外观</h3>
             </div>
           </div>
-          <div className="segmented settings-options" role="radiogroup" aria-label="外观">
+          <div className="segmented settings-options" data-light="pill" role="radiogroup" aria-label="外观">
             {themeOptions.map((option) => {
               const Icon = option.icon;
               const checked = theme === option.value;
@@ -79,7 +79,7 @@ export function SettingsDialog() {
               <h3 id="settings-language-heading">界面语言</h3>
             </div>
           </div>
-          <div className="segmented settings-options" role="radiogroup" aria-label="界面语言">
+          <div className="segmented settings-options" data-light="pill" role="radiogroup" aria-label="界面语言">
             {languageOptions.map((option) => {
               const checked = language === option.value;
               return (

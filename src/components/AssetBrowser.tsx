@@ -190,7 +190,7 @@ function AssetCard({
       </button>
       <button
         type="button"
-        className="asset-checkbox"
+        className="asset-checkbox" data-light="round"
         aria-label={`${selected ? "取消选择" : "选择"}素材 ${asset.name}`}
         aria-pressed={selected}
         onClick={() => onToggle(asset.id)}
@@ -199,6 +199,7 @@ function AssetCard({
       </button>
       <button
         type="button"
+        data-light="round"
         className={`asset-favorite${asset.isFavorite ? " is-favorite" : ""}`}
         aria-label={asset.isFavorite ? `取消收藏 ${asset.name}` : `收藏 ${asset.name}`}
         aria-pressed={asset.isFavorite}
@@ -236,7 +237,7 @@ function AssetListRow({
     <div className={`asset-list-row${selected ? " is-selected" : ""}`}>
       <button
         type="button"
-        className="asset-checkbox asset-checkbox-list"
+        className="asset-checkbox asset-checkbox-list" data-light="round"
         aria-label={`${selected ? "取消选择" : "选择"}素材 ${asset.name}`}
         aria-pressed={selected}
         onClick={() => onToggle(asset.id)}
@@ -726,7 +727,7 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
 
   return (
     <section className="assets-pane" aria-label="素材资源管理器">
-      <div className="assets-toolbar">
+      <div className="assets-toolbar" data-light="toolbar">
         <button
           type="button"
           className="icon-button sidebar-toggle"
@@ -789,7 +790,7 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
           <span>{allVisibleSelected ? "取消全选" : "全选当前结果"}</span>
         </button>
         <SortMenu />
-        <div className="segmented view-toggle" role="group" aria-label="资源显示方式">
+        <div className="segmented view-toggle" data-light="pill" role="group" aria-label="资源显示方式">
           <button
             type="button"
             aria-label="缩略图网格"
@@ -824,10 +825,10 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
       <FilterChips />
 
       {selectedIds.length > 0 ? (
-        <div className="selection-bar" role="status" aria-live="polite">
+        <div className="selection-bar" data-light="tools" role="status" aria-live="polite">
           <span className="selection-count">
             <Check size={14} aria-hidden="true" />
-            已选择 {selectedIds.length} 条素材
+            {`已选择 ${selectedIds.length} 条素材`}
           </span>
           <button
             type="button"

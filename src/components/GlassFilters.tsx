@@ -1,43 +1,129 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-// Precompute the inward ray displacement for a convex capsule. The compositor
-// samples the live pixels behind each lens, including native media thumbnails.
-// RG encodes signed X/Y offsets. No asset data is copied into the map.
-function displacement(aspect: number) {
-  const map = document.createElement("canvas");
-  const h = map.height = 80;
-  const w = map.width = h * aspect;
-  const ctx = map.getContext("2d");
+// Dimensions in logical pixels. The displacement map stretches to the live
+// backdrop of the host, so masks and subpixel scrolling remain compositor work.
+const profiles = {
+  frame: [46, 32, 8, 4, 5],
+  readout: [96, 31, 15.5, 7, 11],
+  round: [26, 26, 13, 7, 7],
+  pill: [52, 23, 11.5, 6, 6],
+  knob: [42, 27, 13.5, 12, 9],
+  tools: [480, 42, 21, 7, 13],
+  toolbar: [810, 50, 25, 8, 16],
+  panel: [320, 264, 21, 10, 20],
+  selection: [440, 140, 12, 6, 10],
+  wide: [840, 58, 10, 6, 9],
+};
+type Profile = keyof typeof profiles;
+
+// RG encodes the ray's intersection with the backdrop, alpha the convex
+// surface height for the lighting pass. A flat center keeps text legible.
+function surface([width, height, radius, bevel]: number[]) {
+  const canvas = document.createElement("canvas");
+  const density = height < 40 ? 3 : 1;
+  const w = canvas.width = width * density;
+  const h = canvas.height = height * density;
+  const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const data = ctx.createImageData(w, h);
   for (let y = 0; y < h; y++) {
+    const dy = (y + .5) / density - height / 2;
     for (let x = 0; x < w; x++) {
-      const dx = (x + .5 - w / 2) / (h / 2);
-      const nx = Math.sign(dx) * Math.max(0, Math.abs(dx) - (aspect - 1));
-      const ny = (y + .5 - h / 2) / (h / 2);
-      const r = Math.min(1, Math.hypot(nx, ny));
-      const bend = Math.asin(r) - Math.asin(r / 1.48);
-      const magnitude = 112 * Math.tan(bend) / Math.max(.01, r);
-      const index = (y * w + x) * 4;
-      data.data[index] = 128 - nx * magnitude;
-      data.data[index + 1] = 128 - ny * magnitude;
-      data.data[index + 3] = 255;
+      const dx = (x + .5) / density - width / 2;
+      const qx = Math.abs(dx) - width / 2 + radius;
+      const qy = Math.abs(dy) - height / 2 + radius;
+      const corner = Math.hypot(Math.max(qx, 0), Math.max(qy, 0));
+      const depth = radius - corner - Math.min(Math.max(qx, qy), 0);
+      const nx = corner ? Math.max(qx, 0) / corner : Number(qx > qy);
+      const ny = corner ? Math.max(qy, 0) / corner : Number(qy >= qx);
+      const slope = Math.min(1, Math.max(0, 1 - depth / bevel));
+      const z = Math.sqrt(1 - slope * slope);
+      const bend = Math.asin(slope) - Math.asin(slope / 1.48);
+      const shift = Math.tan(bend) * (.56 + .44 * z) * 180;
+      const i = (y * w + x) * 4;
+      data.data[i] = 128 - Math.sign(dx) * nx * shift;
+      data.data[i + 1] = 128 - Math.sign(dy) * ny * shift;
+      data.data[i + 3] = 64 + 191 * z;
     }
   }
   ctx.putImageData(data, 0, 0);
-  return map.toDataURL();
+  return canvas.toDataURL();
+}
+
+// A single moving light per profile. Only the illuminated profile needs a
+// frame, and no animation runs when the pointer comes to rest.
+function useGlassLight() {
+  const root = useRef<SVGSVGElement>(null);
+  useEffect(() => {
+    const reduce = matchMedia("(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce)");
+    const lights = new Map(Array.from(root.current!.querySelectorAll("feDistantLight"),
+      light => [light.id, light]));
+    let active: Element | undefined;
+    let current = 235, target = current, frame = 0, last = 0;
+    const draw = (time: number) => {
+      frame = 0;
+      if (!active) return;
+      const dt = Math.min(time - last, 32);
+      last = time;
+      current += (target - current) * (1 - Math.exp(-dt / 55));
+      active.setAttribute("azimuth", current.toFixed(1));
+      if (Math.abs(target - current) > .15) frame = requestAnimationFrame(draw);
+    };
+    const clear = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      current = target = 235;
+      active?.setAttribute("azimuth", "235");
+      active = undefined;
+    };
+    const move = (event: PointerEvent) => {
+      if (reduce.matches) return;
+      const node = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-light]") : null;
+      const light = node && lights.get("light-" + node.dataset.light);
+      if (!node || !light) {
+        if (active) clear();
+        return;
+      }
+      if (active !== light) clear();
+      active = light;
+      const rect = node.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      target = 190 + 150 * (event.clientX - rect.left) / rect.width
+        + 28 * ((event.clientY - rect.top) / rect.height - .5);
+      if (!frame) frame = requestAnimationFrame(draw);
+    };
+    document.addEventListener("pointermove", move, { passive: true });
+    document.documentElement.addEventListener("pointerleave", clear);
+    reduce.addEventListener("change", clear);
+    return () => {
+      clear();
+      document.removeEventListener("pointermove", move);
+      document.documentElement.removeEventListener("pointerleave", clear);
+      reduce.removeEventListener("change", clear);
+    };
+  }, []);
+  return root;
 }
 
 export function GlassFilters() {
-  const [maps] = useState(() => [displacement(1), displacement(2)]);
+  const root = useGlassLight();
+  const [maps] = useState(() => (Object.keys(profiles) as Profile[]).map(name => ({
+    name, url: surface(profiles[name]), bevel: profiles[name][3], thickness: profiles[name][4],
+  })));
   return (
-    <svg width="0" height="0" aria-hidden="true" style={{ position: "absolute" }}>
+    <svg ref={root} width="0" height="0" aria-hidden="true" style={{ position: "absolute" }}>
       <defs>
-        {maps.map((map, i) => (
-          <filter key={i} id={i ? "glass-pill" : "glass-round"} x="0" y="0" width="100%" height="100%"
+        {maps.map(({ name, url, bevel, thickness }) => (
+          <filter key={name} id={"glass-" + name} x="0" y="0" width="100%" height="100%"
             colorInterpolationFilters="sRGB">
-            <feImage href={map} preserveAspectRatio="none" result="map" />
-            <feDisplacementMap in="SourceGraphic" in2="map" scale="12" xChannelSelector="R" yChannelSelector="G" />
+            <feImage href={url} preserveAspectRatio="none" result="surface" />
+            <feDisplacementMap in="SourceGraphic" in2="surface" scale={thickness * 1.4}
+              xChannelSelector="R" yChannelSelector="G" result="refracted" />
+            <feSpecularLighting in="surface" surfaceScale={bevel * 1.3} specularConstant=".72"
+              specularExponent="23" lightingColor="#ffffff" result="glint">
+              <feDistantLight id={"light-" + name} azimuth="235" elevation="37" />
+            </feSpecularLighting>
+            <feBlend in="refracted" in2="glint" mode="screen" />
           </filter>
         ))}
       </defs>

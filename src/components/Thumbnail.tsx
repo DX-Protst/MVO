@@ -6,6 +6,23 @@ import type { Asset } from "../types";
 
 const thumbnailCache = new Map<string, string | null>();
 const MAX_CACHE_ENTRIES = 220;
+const loadingThumbnails = new Map<string, Promise<string | null>>();
+
+// The grid, timeline and inspector can mount the same frame together.
+// Share one native read and remove its promise once the normal cache takes over.
+function requestThumbnail(key: string, id: string) {
+  const existing = loadingThumbnails.get(key);
+  if (existing) return existing;
+  const request = api.readThumbnail(id)
+    .catch(() => null)
+    .then(value => {
+      remember(key, value);
+      loadingThumbnails.delete(key);
+      return value;
+    });
+  loadingThumbnails.set(key, request);
+  return request;
+}
 
 function remember(key: string, value: string | null) {
   thumbnailCache.delete(key);
@@ -45,22 +62,12 @@ export function useThumbnail(asset: Asset, workspaceId: string) {
     }
     setUrl(null);
     setLoading(true);
-    api
-      .readThumbnail(asset.id)
-      .then((value) => {
-        remember(key, value);
-        if (active) {
-          setUrl(value);
-          setLoading(false);
-        }
-      })
-      .catch(() => {
-        remember(key, null);
-        if (active) {
-          setUrl(null);
-          setLoading(false);
-        }
-      });
+    requestThumbnail(key, asset.id).then(value => {
+      if (active) {
+        setUrl(value);
+        setLoading(false);
+      }
+    });
     return () => {
       active = false;
     };

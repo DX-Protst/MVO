@@ -5,7 +5,7 @@ import {
   Clock3,
   Maximize2,
   MoveHorizontal,
-  Star,
+  ListVideo,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -50,11 +50,14 @@ import {
 import { useAppStore } from "../store";
 import { useRemoteStore } from "../remoteStore";
 import type { Asset } from "../types";
-import { MediaKindIcon } from "./MediaKind";
 import { TagPill } from "./Primitives";
 import { Thumbnail } from "./Thumbnail";
+import { layoutPins } from "../lib/timelinePins";
+import { TimelineReadout } from "./TimelineReadout";
+import { TimelineMedia } from "./TimelineMedia";
+import { useTimelineMotion } from "./useTimelineMotion";
 
-const RULER_HEIGHT = 48;
+const RULER_HEIGHT = 46;
 const LANE_STRIDE = TIMELINE_ROW_HEIGHT + TIMELINE_ROW_GAP;
 const TIMELINE_BOTTOM_PADDING = 10;
 
@@ -74,10 +77,19 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
   const toggleSelection = useAppStore((state) => state.toggleSelection);
   const setSelection = useAppStore((state) => state.setSelection);
   const openAsset = useAppStore((state) => state.openAsset);
-  const timelineHeight = useAppStore((state) => state.timelineHeight);
+  const storedHeight = useAppStore((state) => state.timelineHeight);
+  // Constrain the view, never overwrite a saved height when resizing the window.
+  const [windowHeight, setWindowHeight] = useState(() => window.innerHeight);
+  const maxHeight = Math.max(170, Math.min(520, windowHeight - 466));
+  const timelineHeight = Math.min(maxHeight, storedHeight);
+  useEffect(() => {
+    const resize = () => setWindowHeight(window.innerHeight);
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
   const setTimelineHeight = useAppStore((state) => state.setTimelineHeight);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const pendingAnchorRef = useRef<{ timeMs: number; localX: number } | null>(null);
+  const pendingLeft = useRef<number | null>(null);
   const dragStateRef = useRef<{ startY: number; startHeight: number } | null>(null);
   const panStateRef = useRef<{
     pointerId: number;
@@ -104,15 +116,17 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
   // clip rulers) more often than the screen can paint.
   const scrollFrameRef = useRef(0);
   const [zoom, setZoom] = useState(1);
+  const { run, cancel, zoomGoal, panGoal } = useTimelineMotion();
   const [dragging, setDragging] = useState(false);
   const [panning, setPanning] = useState(false);
   const [marquee, setMarquee] = useState<{
+    hits: Set<string>;
     left: number;
     top: number;
     width: number;
     height: number;
   } | null>(null);
-  const [photoPreview, setPhotoPreview] = useState<{
+  const [preview, setPreview] = useState<{
     assetId: string;
     left: number;
     top: number;
@@ -212,6 +226,9 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
     return buildTicks({ startMs, endMs }, msPerPixel);
   }, [domain, msPerPixel, scroll.left, viewport.width]);
 
+  const firstFullTick = ticks.ticks.findIndex(tick => domain &&
+    TIMELINE_EDGE_PADDING_PX + (tick.ms - domain.startMs) / msPerPixel >= scroll.left);
+
   const visibleClips = useMemo(() => {
     if (!domain) return [];
     const startIndex = Math.max(0, Math.floor((scroll.top - RULER_HEIGHT) / LANE_STRIDE) - 1);
@@ -240,17 +257,14 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
         TIMELINE_LABEL_WIDTH +
         TIMELINE_EDGE_PADDING_PX +
         (start - domain.startMs) / msPerPixel;
-      const width =
-        asset.mediaType === "photo"
-          ? 0
-          : Math.max(3, (asset.durationMs as number) / msPerPixel);
+      const width = asset.mediaType === "photo" ? 0 : (asset.durationMs as number) / msPerPixel;
       const hitStart = asset.mediaType === "photo" ? x - 16 : x;
       const hitEnd = asset.mediaType === "photo" ? x + 16 : x + width;
       if (hitEnd < horizontalStart || hitStart > horizontalEnd) continue;
       result.push({ asset, x, width, lane, viewStart: horizontalStart, viewEnd: horizontalEnd });
     }
-    return result;
-  }, [domain, eligible, laneCount, msPerPixel, scroll, viewport, visibleIds]);
+    return layoutPins(result, totalContentWidth);
+  }, [domain, eligible, laneCount, msPerPixel, scroll, viewport, visibleIds, totalContentWidth]);
 
   const visibleLaneIndices = useMemo(() => {
     if (laneCount === 0) return [];
@@ -279,42 +293,47 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
   }, [domain]);
 
   const zoomAt = useCallback(
-    (nextZoom: number, anchorLocalX: number) => {
+    (nextZoom: number, localX: number, animate = true) => {
       const element = scrollRef.current;
       if (!element || !domain) return;
-      const bounded = clampZoom(nextZoom, maxZoomForWidth(viewWidth));
-      if (Math.abs(bounded - effectiveZoom) < 0.0001) return;
-      const currentMsPerPixel = baseMsPerPixel / effectiveZoom;
-      const timeMs =
-        domain.startMs +
-        (element.scrollLeft + anchorLocalX - TIMELINE_LABEL_WIDTH - TIMELINE_EDGE_PADDING_PX) *
-          currentMsPerPixel;
-      pendingAnchorRef.current = { timeMs, localX: anchorLocalX };
-      setZoom(bounded);
+      const bounded = clampZoom(nextZoom, maxZoom);
+      const origin = TIMELINE_LABEL_WIDTH + TIMELINE_EDGE_PADDING_PX;
+      const distance = element.scrollLeft + localX - origin;
+      const span = (domain.endMs - domain.startMs) / baseMsPerPixel;
+      // Interpolate ratios in log space. Resolve the virtualized slice and
+      // its scroll offset together so the anchor never jumps a frame.
+      const apply = (t: number) => {
+        const value = t === 1 ? bounded : effectiveZoom * (bounded / effectiveZoom) ** t;
+        const limit = Math.max(0, origin + TIMELINE_EDGE_PADDING_PX + span * value - viewWidth);
+        const left = clampScrollLeft(origin + distance * value / effectiveZoom - localX, limit);
+        pendingLeft.current = left;
+        setZoom(value);
+        setScroll(prev => ({ ...prev, left }));
+      };
+      if (!animate || bounded === effectiveZoom) {
+        cancel();
+        apply(1);
+      } else run("zoom", bounded, apply);
     },
-    [baseMsPerPixel, domain, effectiveZoom, viewWidth],
+    [baseMsPerPixel, cancel, domain, effectiveZoom, maxZoom, run, viewWidth],
   );
 
   useLayoutEffect(() => {
-    const anchor = pendingAnchorRef.current;
-    const element = scrollRef.current;
-    if (!anchor || !domain || !element) return;
-    const newMsPerPixel = baseMsPerPixel / effectiveZoom;
-    const newX =
-      TIMELINE_LABEL_WIDTH +
-      TIMELINE_EDGE_PADDING_PX +
-      (anchor.timeMs - domain.startMs) / newMsPerPixel;
-    element.scrollLeft = Math.max(
-      0,
-      Math.min(element.scrollWidth - element.clientWidth, newX - anchor.localX),
-    );
-    pendingAnchorRef.current = null;
-  }, [effectiveZoom, domain, baseMsPerPixel]);
+    if (pendingLeft.current === null || !scrollRef.current) return;
+    scrollRef.current.scrollLeft = pendingLeft.current;
+    pendingLeft.current = null;
+  });
+
+  useEffect(() => cancel, [cancel, domain, viewWidth]);
 
   useEffect(() => {
     const element = scrollRef.current;
     if (!element || !domain) return;
     const handleWheel = (event: WheelEvent) => {
+      if (marqueeRef.current) {
+        event.preventDefault();
+        return;
+      }
       if (event.ctrlKey || event.metaKey) {
         event.preventDefault();
         const rect = element.getBoundingClientRect();
@@ -323,12 +342,13 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
           Math.min(element.clientWidth - 6, event.clientX - rect.left),
         );
         const factor = event.deltaY < 0 ? 1.35 : 1 / 1.35;
-        zoomAt(effectiveZoom * factor, localX);
+        zoomAt((zoomGoal.current ?? effectiveZoom) * factor, localX);
         return;
       }
       // Touchpads send horizontal gestures as deltaX. Shift+wheel is the
       // familiar mouse equivalent. Plain vertical wheel continues to scroll
       // tracks, so both axes stay usable.
+      cancel();
       if (element.scrollWidth <= element.clientWidth + 1) return;
       const horizontalIntent =
         event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY);
@@ -354,14 +374,14 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
     };
     element.addEventListener("wheel", handleWheel, { passive: false });
     return () => element.removeEventListener("wheel", handleWheel);
-  }, [domain, effectiveZoom, zoomAt]);
+  }, [cancel, domain, effectiveZoom, zoomAt, zoomGoal]);
 
   useEffect(() => {
     if (!dragging) return;
     const handleMove = (event: globalThis.PointerEvent) => {
       const drag = dragStateRef.current;
       if (!drag) return;
-      setTimelineHeight(drag.startHeight + drag.startY - event.clientY);
+      setTimelineHeight(Math.min(maxHeight, drag.startHeight + drag.startY - event.clientY));
     };
     const handleUp = () => {
       setDragging(false);
@@ -379,7 +399,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
     };
-  }, [dragging, setTimelineHeight]);
+  }, [dragging, maxHeight, setTimelineHeight]);
 
   const beginResize = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
@@ -391,7 +411,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
   const resizeWithKeyboard = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "ArrowUp") {
       event.preventDefault();
-      setTimelineHeight(timelineHeight + 16);
+      setTimelineHeight(Math.min(maxHeight, timelineHeight + 16));
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
       setTimelineHeight(timelineHeight - 16);
@@ -400,11 +420,11 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
       setTimelineHeight(170);
     } else if (event.key === "End") {
       event.preventDefault();
-      setTimelineHeight(520);
+      setTimelineHeight(maxHeight);
     }
   };
 
-  const zoomTo = (nextZoom: number) => {
+  const zoomTo = (nextZoom: number, animate = true) => {
     const element = scrollRef.current;
     if (!element || !domain) return;
     const defaultAnchor =
@@ -439,7 +459,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
       const targetDuration =
         target.mediaType === "photo" ? 0 : target.durationMs;
       if (targetDuration === null) {
-        zoomAt(nextZoom, anchor);
+        zoomAt(nextZoom, anchor, animate);
         return;
       }
       const anchorTime = target.captureTimeMs + targetDuration / 2;
@@ -450,14 +470,10 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
       const localX = contentX - element.scrollLeft;
       if (localX >= minLocal && localX <= maxLocal) anchor = localX;
     }
-    zoomAt(nextZoom, anchor);
+    zoomAt(nextZoom, anchor, animate);
   };
 
-  const fitAll = () => {
-    pendingAnchorRef.current = null;
-    setZoom(1);
-    if (scrollRef.current) scrollRef.current.scrollLeft = 0;
-  };
+  const fitAll = () => zoomAt(1, TIMELINE_LABEL_WIDTH + (viewWidth - TIMELINE_LABEL_WIDTH) / 2);
 
   const handleScroll = () => {
     if (scrollFrameRef.current) return;
@@ -470,7 +486,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
       setScroll((previous) =>
         previous.left === left && previous.top === top ? previous : { left, top },
       );
-      setPhotoPreview(null);
+      setPreview(null);
       setRemotePreview(null);
     });
   };
@@ -485,10 +501,12 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
   const panByPixels = (delta: number) => {
     const element = scrollRef.current;
     if (!element) return;
-    element.scrollLeft = clampScrollLeft(
-      element.scrollLeft + delta,
-      element.scrollWidth - element.clientWidth,
-    );
+    const from = element.scrollLeft;
+    const to = clampScrollLeft((panGoal.current ?? from) + delta, element.scrollWidth - element.clientWidth);
+    run("pan", to, t => {
+      element.scrollLeft = from + (to - from) * t;
+      setScroll(prev => ({ ...prev, left: element.scrollLeft }));
+    });
   };
 
   const panPage = (direction: -1 | 1) => {
@@ -499,6 +517,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
   };
 
   const beginPan = (event: PointerEvent<HTMLDivElement>) => {
+    cancel();
     const element = scrollRef.current;
     if (!element || event.button !== 0 || event.pointerType === "touch") return;
     if (element.scrollWidth <= element.clientWidth + 1) return;
@@ -553,6 +572,15 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
   };
 
   const handleTimelineKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape" && marqueeRef.current) {
+      event.preventDefault();
+      const { pointerId } = marqueeRef.current;
+      marqueeRef.current = null;
+      setMarquee(null);
+      suppressSelectUntilRef.current = Date.now() + 300;
+      if (event.currentTarget.hasPointerCapture(pointerId)) event.currentTarget.releasePointerCapture(pointerId);
+      return;
+    }
     if (event.target !== event.currentTarget) return;
     const element = scrollRef.current;
     if (!element || element.scrollWidth <= element.clientWidth + 1) return;
@@ -566,11 +594,11 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
     panByPixels((event.key === "ArrowLeft" ? -1 : 1) * step);
   };
 
-  const showPhotoPreviewAt = (asset: Asset, clientX: number, clientY: number) => {
-    if (asset.mediaType !== "photo") return;
+  const showPreviewAt = (asset: Asset, clientX: number, clientY: number) => {
+    if (marqueeRef.current || panStateRef.current) return;
     setRemotePreview(null);
-    const width = 304;
-    const height = 350;
+    const width = 292;
+    const height = asset.mediaType === "audio" ? 132 : 282;
     const margin = 12;
     const left = Math.min(
       window.innerWidth - width - margin,
@@ -580,11 +608,12 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
       clientY > window.innerHeight - height - 18
         ? Math.max(margin, clientY - height - 18)
         : Math.min(window.innerHeight - height - margin, clientY + 18);
-    setPhotoPreview({ assetId: asset.id, left, top });
+    setPreview({ assetId: asset.id, left, top });
   };
 
   const showRemotePreviewAt = (asset: Asset, clientX: number, clientY: number) => {
     if (!asset.remote) return;
+    if (marqueeRef.current || panStateRef.current) return;
     const width = 328;
     const estimatedHeight = 360;
     const margin = 12;
@@ -597,11 +626,12 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
       preferredBelow + estimatedHeight <= window.innerHeight - margin
         ? preferredBelow
         : Math.max(margin, clientY - estimatedHeight - 18);
-    setPhotoPreview(null);
+    setPreview(null);
     setRemotePreview({ assetId: asset.id, left, top });
   };
 
   const beginMarquee = (event: PointerEvent<HTMLDivElement>) => {
+    cancel();
     if (!(event.ctrlKey || event.metaKey) || event.button !== 0 || event.altKey) return;
     const element = scrollRef.current;
     if (!element || !domain) return;
@@ -633,9 +663,32 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
       // Pointer capture is best-effort.
     }
     element.focus({ preventScroll: true });
-    setPhotoPreview(null);
+    setPreview(null);
     setRemotePreview(null);
     setMarquee(null);
+  };
+
+  // Use the same bounds for the live highlight and the committed selection.
+  const marqueeBounds = (x1: number, y1: number, x2: number, y2: number) => {
+    const el = scrollRef.current!;
+    const rect = el.getBoundingClientRect();
+    const right = rect.left + el.clientWidth, bottom = rect.top + el.clientHeight;
+    const clampX = (x: number) => Math.max(rect.left, Math.min(right, x));
+    const clampY = (y: number) => Math.max(rect.top, Math.min(bottom, y));
+    const left = clampX(Math.min(x1, x2)), top = clampY(Math.min(y1, y2));
+    const width = clampX(Math.max(x1, x2)) - left, height = clampY(Math.max(y1, y2)) - top;
+    const hits = new Set<string>();
+    const clipLeft = Math.max(left, rect.left + TIMELINE_LABEL_WIDTH);
+    const clipTop = Math.max(top, rect.top + RULER_HEIGHT);
+    if (left + width < clipLeft || top + height < clipTop) return { left, top, width, height, hits };
+    for (const item of visibleClips) {
+      if (item.asset.remote) continue;
+      const x = rect.left - el.scrollLeft + item.left;
+      const y = rect.top - el.scrollTop + RULER_HEIGHT + timelineRowTop(item.lane);
+      if (x + item.size >= clipLeft &&
+          x <= left + width && y + TIMELINE_ROW_HEIGHT >= clipTop && y <= top + height) hits.add(item.asset.id);
+    }
+    return { left, top, width, height, hits };
   };
 
   const moveMarquee = (event: PointerEvent<HTMLDivElement>) => {
@@ -647,12 +700,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
     const height = Math.abs(state.currentY - state.startY);
     if (!state.moved && (width > 3 || height > 3)) state.moved = true;
     if (!state.moved) return;
-    setMarquee({
-      left: Math.min(state.startX, state.currentX),
-      top: Math.min(state.startY, state.currentY),
-      width,
-      height,
-    });
+    setMarquee(marqueeBounds(state.startX, state.startY, state.currentX, state.currentY));
   };
 
   const finishMarquee = (event: PointerEvent<HTMLDivElement>) => {
@@ -666,33 +714,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
     if (!state.moved && (width > 3 || height > 3)) state.moved = true;
 
     if (state.moved) {
-      const rect = element.getBoundingClientRect();
-      const left = Math.min(state.startX, state.currentX);
-      const right = Math.max(state.startX, state.currentX);
-      const top = Math.min(state.startY, state.currentY);
-      const bottom = Math.max(state.startY, state.currentY);
-      const contentLeft = rect.left - element.scrollLeft;
-      const contentTop = rect.top - element.scrollTop;
-      const hits: string[] = [];
-      for (const item of visibleClips) {
-        const itemLeft =
-          contentLeft + item.x - (item.asset.mediaType === "photo" ? 16 : 0);
-        const itemRight =
-          contentLeft +
-          item.x +
-          (item.asset.mediaType === "photo" ? 16 : item.width);
-        const itemTop =
-          contentTop + RULER_HEIGHT + timelineRowTop(item.lane);
-        const itemBottom = itemTop + TIMELINE_ROW_HEIGHT;
-        if (
-          itemRight >= left &&
-          itemLeft <= right &&
-          itemBottom >= top &&
-          itemTop <= bottom
-        ) {
-          hits.push(item.asset.id);
-        }
-      }
+      const { hits } = marqueeBounds(state.startX, state.startY, state.currentX, state.currentY);
       setSelection([...new Set([...state.baseSelection, ...hits])]);
       suppressSelectUntilRef.current = Date.now() + 450;
       suppressFitUntilRef.current = Date.now() + 450;
@@ -720,11 +742,14 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
 
   const allClipsExist = eligible.length > 0;
   const noVisibleClips = allClipsExist && eligible.every((asset) => !asset.remote && !visibleIds.has(asset.id));
-  const photoPreviewAsset = photoPreview
-    ? assets.find((asset) => asset.id === photoPreview.assetId) ?? null
+  const previewAsset = preview
+    ? assets.find((asset) => asset.id === preview.assetId) ?? null
     : null;
-  const photoPreviewTags = photoPreviewAsset
-    ? photoPreviewAsset.tagIds.flatMap((tagId) => {
+  const cursor = previewAsset?.captureTimeMs != null && domain
+    ? TIMELINE_LABEL_WIDTH + TIMELINE_EDGE_PADDING_PX + (previewAsset.captureTimeMs - domain.startMs) / msPerPixel
+    : null;
+  const previewTags = previewAsset
+    ? previewAsset.tagIds.flatMap((tagId) => {
         const tag = tagMap.get(tagId);
         return tag ? [tag] : [];
       })
@@ -738,6 +763,12 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
         return tag ? [tag] : [];
       })
     : [];
+
+  const tint = useMemo(() => {
+    const image = (asset: Asset) => !asset.remote && asset.thumbnailAvailable && asset.mediaType !== "audio";
+    return eligible.find(asset => selectedSet.has(asset.id) && image(asset)) ??
+      eligible.find(asset => visibleIds.has(asset.id) && image(asset));
+  }, [eligible, selectedSet, visibleIds]);
 
   const remotePreviewProps = (asset: Asset) => ({
     tabIndex: 0,
@@ -763,7 +794,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
         aria-label="调整时间轴高度"
         aria-orientation="horizontal"
         aria-valuemin={170}
-        aria-valuemax={520}
+        aria-valuemax={maxHeight}
         aria-valuenow={timelineHeight}
         aria-valuetext={`${timelineHeight} 像素`}
         tabIndex={0}
@@ -779,8 +810,13 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
         aria-label="多轨时间轴"
       >
         <header className="timeline-header">
+          {tint && (
+            <div className="timeline-tint" aria-hidden="true">
+              <Thumbnail asset={tint} key={tint.id} workspaceId={snapshot?.workspace.id ?? ""} />
+            </div>
+          )}
           <div className="timeline-heading">
-            <Clock3 size={16} aria-hidden="true" />
+            <ListVideo size={17} aria-hidden="true" />
             <h2>时间轴</h2>
             <span className="timeline-counts">
               {eligible.length} 段素材 · {laneCount} 条轨道
@@ -814,7 +850,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
               </time>
             </div>
           ) : null}
-          <div className="timeline-controls">
+          <div className="timeline-controls" data-light="tools">
             <div className="timeline-pan-group" role="group" aria-label="左右平移时间轴">
               <button
                 type="button"
@@ -843,12 +879,12 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
               aria-label="缩小时间轴"
               title="缩小时间轴"
               disabled={!domain || effectiveZoom <= 1}
-              onClick={() => zoomTo(effectiveZoom / 2)}
+              onClick={() => zoomTo((zoomGoal.current ?? effectiveZoom) / 2)}
             >
               <ZoomOut size={17} aria-hidden="true" />
             </button>
             <div
-              className="zoom-control"
+              className="zoom-control" data-light="knob"
               style={{
                 "--fill": `${zoomStops ? (100 * zoomPosition) / zoomStops : 0}%`,
               } as CSSProperties}
@@ -863,7 +899,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                 step="any"
                 value={zoomPosition}
                 disabled={!domain || zoomStops === 0}
-                onChange={(event) => zoomTo(2 ** event.currentTarget.valueAsNumber)}
+                onChange={(event) => zoomTo(2 ** event.currentTarget.valueAsNumber, false)}
               />
               <span className="zoom-track" aria-hidden="true" />
             </div>
@@ -874,7 +910,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
               aria-label="放大时间轴"
               title="放大时间轴"
               disabled={!domain || effectiveZoom >= maxZoom}
-              onClick={() => zoomTo(effectiveZoom * 2)}
+              onClick={() => zoomTo((zoomGoal.current ?? effectiveZoom) * 2)}
             >
               <ZoomIn size={17} aria-hidden="true" />
             </button>
@@ -891,6 +927,14 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
             </button>
           </div>
         </header>
+        {domain && (
+          <TimelineReadout
+            scroll={scrollRef}
+            start={domain.startMs}
+            scale={msPerPixel}
+            hidden={!!(marquee || dragging || panning || preview || remotePreview)}
+          />
+        )}
         {!allClipsExist ? (
           <div className="timeline-empty">
             <div className="timeline-empty-icon" aria-hidden="true">
@@ -909,6 +953,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
               isPannable ? " is-pannable" : ""
             }`}
             ref={scrollRef}
+            data-light={marquee ? (marquee.width > marquee.height * 6 ? "wide" : "selection") : "readout"}
             onScroll={handleScroll}
             onPointerDownCapture={beginMarquee}
             onPointerMoveCapture={moveMarquee}
@@ -924,7 +969,6 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
             }}
             onKeyDown={handleTimelineKeyDown}
             tabIndex={0}
-            title="放大后可左右拖动空白处平移；Shift+滚轮也可平移；Ctrl/⌘+滚轮缩放；按住 Ctrl/⌘ 点击或拖动可多选片段。"
             aria-label="可滚动的时间轴。刻度显示本机时间的年月日和时分秒。放大后左右拖动空白处或用箭头按钮平移；方向键也可以平移。按住 Ctrl 或 Command 点击片段可增减选择，拖动可框选多个片段。按住 Ctrl 或 Command 并滚动鼠标滚轮可缩放。"
             onDoubleClick={(event) => {
               if ((event.target as Element | null)?.closest("button")) return;
@@ -941,21 +985,25 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
             >
               <div
                 className="timeline-ruler"
-                style={{ width: totalContentWidth, height: RULER_HEIGHT }}
+                style={{
+                  width: totalContentWidth, height: RULER_HEIGHT,
+                  "--tick-interval": `${ticks.stepMs / msPerPixel / 5}px`,
+                  "--tick-origin": `${TIMELINE_LABEL_WIDTH + TIMELINE_EDGE_PADDING_PX + (ticks.ticks.length && domain ? ticks.ticks[0].ms - domain.startMs : 0) / msPerPixel}px`,
+                } as CSSProperties}
               >
                 <div className="timeline-corner" style={{ width: TIMELINE_LABEL_WIDTH }}>
                   时刻
                 </div>
-                {ticks.ticks.map((tick) => {
+                {ticks.ticks.map((tick, index) => {
                   const x =
                     TIMELINE_LABEL_WIDTH +
                     TIMELINE_EDGE_PADDING_PX +
                     (tick.ms - (domain?.startMs ?? 0)) / msPerPixel;
                   return (
                     <span
-                      className="timeline-tick"
+                      className={`timeline-tick${index === firstFullTick || ticks.ticks[index - 1]?.dateLabel !== tick.dateLabel ? " is-day" : ""}`}
                       key={tick.ms}
-                      style={{ left: x }}
+                      style={{ left: x, visibility: index < firstFullTick ? "hidden" : undefined }}
                     >
                       <span className="timeline-tick-date">{tick.dateLabel}</span>
                       <span className="timeline-tick-time">{tick.timeLabel}</span>
@@ -967,14 +1015,14 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                 className="timeline-lanes"
                 style={{ height: lanesHeight, width: totalContentWidth }}
               >
-                {ticks.ticks.map((tick) => {
+                {ticks.ticks.map((tick, index) => {
                   const x =
                     TIMELINE_LABEL_WIDTH +
                     TIMELINE_EDGE_PADDING_PX +
                     (tick.ms - (domain?.startMs ?? 0)) / msPerPixel;
                   return (
                     <span
-                      className="timeline-grid-line"
+                      className={`timeline-grid-line${ticks.ticks[index - 1]?.dateLabel !== tick.dateLabel ? " is-day" : ""}`}
                       key={tick.ms}
                       style={{ left: x }}
                       aria-hidden="true"
@@ -996,8 +1044,6 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                       style={{
                         left: TIMELINE_LABEL_WIDTH,
                         width: Math.max(0, totalContentWidth - TIMELINE_LABEL_WIDTH),
-                        backgroundColor:
-                          lane % 2 === 0 ? "var(--timeline-band)" : "var(--timeline-band-alt)",
                       }}
                     />
                     <div
@@ -1008,7 +1054,10 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                     </div>
                   </div>
                 ))}
-                {visibleClips.map(({ asset, x, width, lane, viewStart, viewEnd }) => {
+                {cursor !== null && (
+                  <span className="timeline-cursor" aria-hidden="true" style={{ left: cursor }} />
+                )}
+                {visibleClips.map(({ asset, x, width, lane, viewStart, viewEnd, left, size, compact }) => {
                   const selected = selectedSet.has(asset.id);
                   const time = asset.captureTimeMs as number;
                   const isPhoto = asset.mediaType === "photo";
@@ -1063,113 +1112,49 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                       ))}
                     </span>
                   ) : null;
+                  const classes = [
+                    isPhoto ? "timeline-photo-marker" : "timeline-clip",
+                    `media-${asset.mediaType}`,
+                    compact && "is-compact",
+                    !compact && width <= 1600 && "is-strip",
+                    asset.remote && "is-remote",
+                    asset.isFavorite && "is-favorite",
+                    selected && "is-selected",
+                    marquee?.hits.has(asset.id) && "is-target",
+                  ].filter(Boolean).join(" ");
+                  const style = {
+                    left, top: timelineRowTop(lane), width: size,
+                    "--pin": `${x - left}px`,
+                  } as CSSProperties;
+                  const content = (
+                    <span className="clip-body">
+                      {size >= 12 && (
+                        <TimelineMedia asset={asset} workspaceId={snapshot?.workspace.id ?? ""} compact={compact} />
+                      )}
+                      {width >= 94 && (
+                        <span className="timeline-clip-head">
+                          <span className="timeline-clip-name">{asset.name}</span>
+                          {width >= 162 && (
+                            <span className="timeline-clip-duration">{formatDuration(asset.durationMs)}</span>
+                          )}
+                        </span>
+                      )}
+                      {clipRulerNode}
+                    </span>
+                  );
                   if (asset.remote) {
-                    const remoteDescription = asset.description.trim();
-                    const remoteLabel = `远程（${asset.remote.hostname}）${label}${
-                      remoteDescription ? `，描述：${remoteDescription}` : ""
-                    }`;
-                    if (isPhoto) {
-                      return (
-                        <div
-                          key={asset.id}
-                          className="timeline-photo-marker is-remote"
-                          role="img"
-                          aria-label={remoteLabel}
-                          {...remotePreviewProps(asset)}
-                          style={{
-                            left: x - 14,
-                            top: timelineRowTop(lane) + (TIMELINE_ROW_HEIGHT - 28) / 2,
-                            width: 28,
-                            height: 28,
-                          }}
-                        >
-                          <Cloud size={14} aria-hidden="true" />
-                        </div>
-                      );
-                    }
+                    const description = asset.description.trim();
                     return (
                       <div
                         key={asset.id}
-                        className={`timeline-clip media-${asset.mediaType} is-remote`}
+                        className={classes}
                         role="img"
-                        aria-label={remoteLabel}
+                        aria-label={`远程（${asset.remote.hostname}）${label}${description ? `，描述：${description}` : ""}`}
                         {...remotePreviewProps(asset)}
-                        style={{ left: x, top: timelineRowTop(lane), width } as CSSProperties}
+                        style={style}
                       >
-                        <span className="timeline-clip-head">
-                          {width >= 46 ? (
-                            <>
-                              <span className="timeline-clip-kind">
-                                <Cloud size={11} aria-hidden="true" />
-                              </span>
-                              <span className="timeline-clip-name">{asset.name}</span>
-                              {width >= 142 ? (
-                                <span className="timeline-clip-duration">
-                                  {formatDuration(asset.durationMs)}
-                                </span>
-                              ) : null}
-                            </>
-                          ) : null}
-                        </span>
-                        {clipRulerNode}
+                        {content}
                       </div>
-                    );
-                  }
-                  if (isPhoto) {
-                    const markerSize = 28;
-                    const top =
-                      timelineRowTop(lane) + (TIMELINE_ROW_HEIGHT - markerSize) / 2;
-                    return (
-                      <button
-                        type="button"
-                        key={asset.id}
-                        data-asset-id={asset.id}
-                        className={`timeline-photo-marker${selected ? " is-selected" : ""}${
-                          asset.isFavorite ? " is-favorite" : ""
-                        }`}
-                        style={{
-                          left: x - markerSize / 2,
-                          top,
-                          width: markerSize,
-                          height: markerSize,
-                        }}
-                        aria-label={label}
-                        aria-pressed={selected}
-                        aria-describedby={
-                          photoPreview?.assetId === asset.id
-                            ? "timeline-photo-preview"
-                            : undefined
-                        }
-                        onClick={(event) => {
-                          if (Date.now() < suppressSelectUntilRef.current) return;
-                          if (event.ctrlKey || event.metaKey) {
-                            toggleSelection(asset.id);
-                          } else {
-                            selectFromTimeline(asset.id);
-                          }
-                        }}
-                        onDoubleClick={() => void openAsset(asset.id)}
-                        onPointerEnter={(event) =>
-                          showPhotoPreviewAt(asset, event.clientX, event.clientY)
-                        }
-                        onPointerLeave={() => setPhotoPreview(null)}
-                        onFocus={(event) => {
-                          const rect = event.currentTarget.getBoundingClientRect();
-                          showPhotoPreviewAt(
-                            asset,
-                            rect.left + rect.width / 2,
-                            rect.top,
-                          );
-                        }}
-                        onBlur={() => setPhotoPreview(null)}
-                      >
-                        <MediaKindIcon mediaType="photo" size={15} />
-                        {asset.isFavorite ? (
-                          <span className="timeline-favorite-star" aria-hidden="true">
-                            <Star size={10} fill="currentColor" />
-                          </span>
-                        ) : null}
-                      </button>
                     );
                   }
                   return (
@@ -1177,50 +1162,31 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                       type="button"
                       key={asset.id}
                       data-asset-id={asset.id}
-                      className={`timeline-clip media-${asset.mediaType}${
-                        selected ? " is-selected" : ""
-                      }${asset.isFavorite ? " is-favorite" : ""}`}
-                      style={{
-                        left: x,
-                        top: timelineRowTop(lane),
-                        width,
-                      } as CSSProperties}
-                      title={`${asset.name}\n${formatDateTimeSeconds(time)} · ${formatDuration(
-                        asset.durationMs,
-                      )}\n轨道 ${lane + 1}`}
+                      className={classes}
+                      data-light="frame"
+                      style={style}
                       aria-label={label}
                       aria-pressed={selected}
+                      aria-describedby={preview?.assetId === asset.id ? "timeline-photo-preview" : undefined}
                       onClick={(event) => {
                         if (Date.now() < suppressSelectUntilRef.current) return;
-                        if (event.ctrlKey || event.metaKey) {
-                          toggleSelection(asset.id);
-                        } else {
-                          selectFromTimeline(asset.id);
-                        }
+                        if (event.ctrlKey || event.metaKey) toggleSelection(asset.id);
+                        else selectFromTimeline(asset.id);
                       }}
                       onDoubleClick={() => void openAsset(asset.id)}
+                      onPointerEnter={(event) => {
+                        const rect = event.currentTarget.getBoundingClientRect();
+                        showPreviewAt(asset, compact ? rect.left + rect.width / 2 : event.clientX, rect.top);
+                      }}
+                      onPointerLeave={() => setPreview(null)}
+                      onFocus={(event) => {
+                        if (!event.currentTarget.matches(":focus-visible")) return;
+                        const rect = event.currentTarget.getBoundingClientRect();
+                        showPreviewAt(asset, rect.left + rect.width / 2, rect.top);
+                      }}
+                      onBlur={() => setPreview(null)}
                     >
-                      {asset.isFavorite ? (
-                        <span className="timeline-favorite-star" aria-hidden="true">
-                          <Star size={10} fill="currentColor" />
-                        </span>
-                      ) : null}
-                      <span className="timeline-clip-head">
-                        {width >= 46 ? (
-                          <>
-                            <span className="timeline-clip-kind">
-                              <MediaKindIcon mediaType={asset.mediaType} size={11} />
-                            </span>
-                            <span className="timeline-clip-name">{asset.name}</span>
-                            {width >= 142 ? (
-                              <span className="timeline-clip-duration">
-                                {formatDuration(asset.durationMs)}
-                              </span>
-                            ) : null}
-                          </>
-                        ) : null}
-                      </span>
-                      {clipRulerNode}
+                      {content}
                     </button>
                   );
                 })}
@@ -1238,43 +1204,49 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
         ? createPortal(
             <div
               className="timeline-marquee"
+              data-wide={marquee.width > marquee.height * 6}
+              data-count={marquee.hits.size}
               style={{
                 left: marquee.left,
                 top: marquee.top,
                 width: marquee.width,
                 height: marquee.height,
-              }}
+                "--marquee-x": (marqueeRef.current?.currentX ?? 0) <= marquee.left ? "0%" : "100%",
+                "--marquee-y": (marqueeRef.current?.currentY ?? 0) <= marquee.top ? "0%" : "100%",
+              } as CSSProperties}
               aria-hidden="true"
             />,
             document.body,
           )
         : null}
-      {photoPreview && photoPreviewAsset
+      {preview && previewAsset
         ? createPortal(
             <div
               id="timeline-photo-preview"
-              className="timeline-photo-preview"
+              className={`timeline-photo-preview media-${previewAsset.mediaType}`}
+              key={previewAsset.id}
               role="tooltip"
-              style={{ left: photoPreview.left, top: photoPreview.top }}
+              style={{ left: preview.left, top: preview.top }}
             >
               <div className="timeline-photo-preview-image">
                 <Thumbnail
-                  asset={photoPreviewAsset}
+                  asset={previewAsset}
                   workspaceId={snapshot?.workspace.id ?? ""}
-                  alt={`图片预览：${photoPreviewAsset.name}`}
+                  alt={`图片预览：${previewAsset.name}`}
                   className="timeline-photo-preview-img"
                 />
               </div>
               <div className="timeline-photo-preview-meta">
-                <strong>{photoPreviewAsset.name}</strong>
+                <strong>{previewAsset.name}</strong>
                 <span>
-                  {formatDateTimeSeconds(photoPreviewAsset.captureTimeMs)} ·{" "}
-                  {formatFileSize(photoPreviewAsset.fileSize)}
+                  {formatDateTimeSeconds(previewAsset.captureTimeMs)} ·{" "}
+                  {formatFileSize(previewAsset.fileSize)}
+                  {previewAsset.durationMs != null && ` · ${formatDuration(previewAsset.durationMs)}`}
                 </span>
               </div>
               <div className="timeline-photo-preview-tags" aria-label="标签">
-                {photoPreviewTags.length > 0 ? (
-                  photoPreviewTags.map((tag) => <TagPill key={tag.id} tag={tag} />)
+                {previewTags.length > 0 ? (
+                  previewTags.map((tag) => <TagPill key={tag.id} tag={tag} />)
                 ) : (
                   <span className="timeline-photo-preview-no-tags">未标注</span>
                 )}
