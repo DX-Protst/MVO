@@ -247,7 +247,6 @@ export function TagSidebar() {
     >
       <div className="sidebar-heading">
         <div>
-          <p className="eyebrow eyebrow-tight">组织与筛选</p>
           <h2>标签</h2>
         </div>
         <div className="sidebar-heading-actions">

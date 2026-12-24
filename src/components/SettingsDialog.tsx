@@ -1,4 +1,4 @@
-import { Check, Info, Languages, Monitor, Moon, Sun, Sparkles } from "lucide-react";
+import { Info, Languages, Monitor, Moon, Sun, Sparkles } from "lucide-react";
 
 import packageJson from "../../package.json";
 import { useAppStore } from "../store";
@@ -11,9 +11,9 @@ const themeOptions: { value: ThemeMode; label: string; icon: typeof Sun }[] = [
   { value: "dark", label: "深色", icon: Moon },
 ];
 
-const languageOptions: { value: Locale; label: string; hint: string }[] = [
-  { value: "zh-CN", label: "简体中文", hint: "中文界面" },
-  { value: "en-US", label: "English", hint: "English interface" },
+const languageOptions: { value: Locale; label: string }[] = [
+  { value: "zh-CN", label: "简体中文" },
+  { value: "en-US", label: "English" },
 ];
 
 export function SettingsDialog() {
@@ -51,7 +51,7 @@ export function SettingsDialog() {
               <p>选择界面的明暗主题。</p>
             </div>
           </div>
-          <div className="settings-options" role="radiogroup" aria-label="外观">
+          <div className="segmented settings-options" role="radiogroup" aria-label="外观">
             {themeOptions.map((option) => {
               const Icon = option.icon;
               const checked = theme === option.value;
@@ -66,7 +66,6 @@ export function SettingsDialog() {
                 >
                   <Icon size={17} aria-hidden="true" />
                   <span>{option.label}</span>
-                  {checked ? <Check size={15} aria-hidden="true" /> : null}
                 </button>
               );
             })}
@@ -82,7 +81,7 @@ export function SettingsDialog() {
               <p>选择菜单、标签和提示文字的语言。</p>
             </div>
           </div>
-          <div className="settings-options" role="radiogroup" aria-label="界面语言">
+          <div className="segmented settings-options" role="radiogroup" aria-label="界面语言">
             {languageOptions.map((option) => {
               const checked = language === option.value;
               return (
@@ -91,14 +90,10 @@ export function SettingsDialog() {
                   type="button"
                   role="radio"
                   aria-checked={checked}
-                  className={`settings-option settings-language-option${checked ? " is-selected" : ""}`}
+                  className={`settings-option${checked ? " is-selected" : ""}`}
                   onClick={() => setLanguage(option.value)}
                 >
-                  <span className="settings-language-copy">
-                    <strong>{option.label}</strong>
-                    <small>{option.hint}</small>
-                  </span>
-                  {checked ? <Check size={15} aria-hidden="true" /> : null}
+                  {option.label}
                 </button>
               );
             })}

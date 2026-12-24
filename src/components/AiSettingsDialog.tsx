@@ -673,7 +673,7 @@ export function AiSettingsDialog() {
           <div className="ai-option-row">
             <div className="field-group">
               <span className="field-label" id="ai-output-language-label">描述与标签语言</span>
-              <div className="ai-segmented" role="radiogroup" aria-labelledby="ai-output-language-label">
+              <div className="segmented ai-segmented" role="radiogroup" aria-labelledby="ai-output-language-label">
                 {(["zh-CN", "en-US"] as const).map((language) => (
                   <button
                     key={language}

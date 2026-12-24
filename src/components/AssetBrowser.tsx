@@ -606,6 +606,7 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
   const pushToast = useAppStore((state) => state.pushToast);
   const [copying, setCopying] = useState(false);
 
+  const searchRef = useRef<HTMLInputElement>(null);
   const parentRef = useRef<HTMLDivElement>(null);
   const [viewportWidth, setViewportWidth] = useState(960);
   const [scrollbarGutter, setScrollbarGutter] = useState(0);
@@ -638,7 +639,7 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
     Math.floor((usableWidth + GRID_GAP) / (GRID_MIN_COLUMN_WIDTH + GRID_GAP)),
   );
   const columnWidth = (usableWidth - GRID_GAP * (columns - 1)) / columns;
-  const gridRowHeight = Math.round((columnWidth - 2) * (9 / 16) + GRID_INFO_HEIGHT + 14);
+  const gridRowHeight = Math.round((columnWidth - 2) * (9 / 16) + GRID_INFO_HEIGHT + GRID_GAP);
   const rowCount = Math.ceil(assets.length / columns);
   const virtualizer = useVirtualizer({
     count: viewMode === "grid" ? rowCount : assets.length,
@@ -736,23 +737,29 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
         >
           <PanelLeft size={18} aria-hidden="true" />
         </button>
-        <div className="search-field">
-          <Search size={16} aria-hidden="true" />
-          <input
-            type="search"
-            value={filters.query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="搜索文件名、路径或描述"
-            aria-label="搜索素材"
-            autoComplete="off"
-            spellCheck={false}
-          />
+        <div className="search-control">
+          <div className="search-field">
+            <Search size={16} aria-hidden="true" />
+            <input
+              ref={searchRef}
+              type="search"
+              value={filters.query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="搜索文件名、路径或描述"
+              aria-label="搜索素材"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </div>
           {filters.query ? (
             <button
               type="button"
               className="search-clear"
               aria-label="清空搜索内容"
-              onClick={() => setQuery("")}
+              onClick={() => {
+                setQuery("");
+                searchRef.current?.focus();
+              }}
             >
               <X size={14} aria-hidden="true" />
             </button>
@@ -771,6 +778,7 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
           onClick={toggleSelectAll}
           disabled={isEmpty}
           aria-pressed={allVisibleSelected}
+          title={allVisibleSelected ? "取消全选当前结果" : "全选当前结果"}
           aria-label={allVisibleSelected ? "取消全选当前结果" : "全选当前结果"}
         >
           {allVisibleSelected ? (
@@ -781,7 +789,7 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
           <span>{allVisibleSelected ? "取消全选" : "全选当前结果"}</span>
         </button>
         <SortMenu />
-        <div className="view-toggle" role="group" aria-label="资源显示方式">
+        <div className="segmented view-toggle" role="group" aria-label="资源显示方式">
           <button
             type="button"
             aria-label="缩略图网格"

@@ -186,7 +186,6 @@ function ProjectOverview() {
   return (
     <div className="inspector-body">
       <div className="overview-intro">
-        <p className="eyebrow eyebrow-tight">工作区概览</p>
         <h3>{snapshot.workspace.name}</h3>
         <p className="overview-path">{snapshot.workspace.path}</p>
         <p className="overview-scan-time">

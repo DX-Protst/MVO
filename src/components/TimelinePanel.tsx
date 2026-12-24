@@ -152,6 +152,10 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
     : 1;
   const maxZoom = maxZoomForWidth(viewWidth);
   const effectiveZoom = Math.min(zoom, maxZoom);
+  // Equal distances on the slider represent equal zoom ratios, even at deep zoom.
+  const zoomStops = Math.log2(maxZoom);
+  const zoomPosition = Math.log2(effectiveZoom);
+  const zoomLabel = `${Math.round(effectiveZoom * 100).toLocaleString("zh-CN")}%`;
   const msPerPixel = baseMsPerPixel / effectiveZoom;
   const timelineContentWidth =
     domain && viewWidth > 0
@@ -400,7 +404,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
     }
   };
 
-  const zoomBy = (factor: number) => {
+  const zoomTo = (nextZoom: number) => {
     const element = scrollRef.current;
     if (!element || !domain) return;
     const defaultAnchor =
@@ -435,7 +439,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
       const targetDuration =
         target.mediaType === "photo" ? 0 : target.durationMs;
       if (targetDuration === null) {
-        zoomAt(effectiveZoom * factor, anchor);
+        zoomAt(nextZoom, anchor);
         return;
       }
       const anchorTime = target.captureTimeMs + targetDuration / 2;
@@ -446,7 +450,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
       const localX = contentX - element.scrollLeft;
       if (localX >= minLocal && localX <= maxLocal) anchor = localX;
     }
-    zoomAt(effectiveZoom * factor, anchor);
+    zoomAt(nextZoom, anchor);
   };
 
   const fitAll = () => {
@@ -839,23 +843,33 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
               aria-label="缩小时间轴"
               title="缩小时间轴"
               disabled={!domain || effectiveZoom <= 1}
-              onClick={() => zoomBy(0.5)}
+              onClick={() => zoomTo(effectiveZoom / 2)}
             >
               <ZoomOut size={17} aria-hidden="true" />
             </button>
-            <span
-              className="timeline-zoom"
-              aria-label={`时间轴缩放 ${Math.round(effectiveZoom * 100).toLocaleString("zh-CN")}%`}
-            >
-              {Math.round(effectiveZoom * 100).toLocaleString("zh-CN")}%
-            </span>
+            <input
+              type="range"
+              className="zoom-slider"
+              aria-label="时间轴缩放"
+              aria-valuetext={zoomLabel}
+              min={0}
+              max={zoomStops}
+              step="any"
+              value={zoomPosition}
+              disabled={!domain || zoomStops === 0}
+              style={{
+                "--fill": `${zoomStops ? (100 * zoomPosition) / zoomStops : 0}%`,
+              } as CSSProperties}
+              onChange={(event) => zoomTo(2 ** event.currentTarget.valueAsNumber)}
+            />
+            <span className="timeline-zoom">{zoomLabel}</span>
             <button
               type="button"
               className="icon-button icon-button-quiet icon-button-small"
               aria-label="放大时间轴"
               title="放大时间轴"
               disabled={!domain || effectiveZoom >= maxZoom}
-              onClick={() => zoomBy(2)}
+              onClick={() => zoomTo(effectiveZoom * 2)}
             >
               <ZoomIn size={17} aria-hidden="true" />
             </button>

@@ -15,26 +15,7 @@ import type { Tag } from "../types";
 
 export function LogoMark({ size = 30 }: { size?: number }) {
   return (
-    <svg
-      className="logo-mark"
-      width={size}
-      height={size}
-      viewBox="0 0 40 40"
-      role="img"
-      aria-label="MVO"
-    >
-      <rect x="1" y="1" width="38" height="38" rx="11" fill="#0B2B2A" />
-      <rect x="1.5" y="1.5" width="37" height="37" rx="10.5" fill="none" stroke="#1F4A46" />
-      <rect x="8" y="9" width="15" height="14" rx="2.4" fill="#DFF5EF" />
-      <path d="M14 12.4v7.2l6.2-3.6z" fill="#0D9488" />
-      <rect x="8" y="26.2" width="16" height="2" rx="1" fill="#5BC8B7" />
-      <rect x="25.6" y="26.2" width="6.4" height="2" rx="1" fill="#2A5D58" />
-      <rect x="8" y="30" width="9" height="2" rx="1" fill="#2A5D58" />
-      <rect x="18.8" y="30" width="13.2" height="2" rx="1" fill="#5BC8B7" />
-      <rect x="23.4" y="7.4" width="1.6" height="25" rx="0.8" fill="#FF8A4C" />
-      <circle cx="24.2" cy="6.5" r="2.7" fill="#FF8A4C" />
-      <circle cx="24.2" cy="6.5" r="0.9" fill="#0B2B2A" />
-    </svg>
+    <img className="logo-mark" width={size} height={size} src="/favicon.svg" alt="MVO" />
   );
 }
 
