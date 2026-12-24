@@ -1,3 +1,4 @@
+import { GlassLens } from "../vendor/liquid-glass/glass-lens";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   Check,
@@ -673,7 +674,8 @@ export function AiSettingsDialog() {
           <div className="ai-option-row">
             <div className="field-group">
               <span className="field-label" id="ai-output-language-label">描述与标签语言</span>
-              <div className="segmented ai-segmented" role="radiogroup" aria-labelledby="ai-output-language-label">
+              <div className="segmented ai-segmented" data-glass-host="" role="radiogroup" aria-labelledby="ai-output-language-label">
+                <GlassLens value={form.outputLanguage} />
                 {(["zh-CN", "en-US"] as const).map((language) => (
                   <button
                     key={language}
@@ -683,6 +685,7 @@ export function AiSettingsDialog() {
                     className={form.outputLanguage === language ? "is-selected" : ""}
                     onClick={() => update("outputLanguage", language)}
                   >
+                    {form.outputLanguage === language && <span data-glass-highlight="" aria-hidden="true" />}
                     {language === "zh-CN" ? "简体中文" : "English"}
                   </button>
                 ))}

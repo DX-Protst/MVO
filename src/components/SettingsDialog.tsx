@@ -1,3 +1,4 @@
+import { GlassLens } from "../vendor/liquid-glass/glass-lens";
 import { Info, Languages, Monitor, Moon, Sun, Sparkles } from "lucide-react";
 
 import packageJson from "../../package.json";
@@ -50,7 +51,8 @@ export function SettingsDialog() {
               <h3 id="settings-theme-heading">外观</h3>
             </div>
           </div>
-          <div className="segmented settings-options" data-light="pill" role="radiogroup" aria-label="外观">
+          <div className="segmented settings-options" data-light="pill" data-glass-host="" role="radiogroup" aria-label="外观">
+            <GlassLens value={theme} />
             {themeOptions.map((option) => {
               const Icon = option.icon;
               const checked = theme === option.value;
@@ -63,6 +65,7 @@ export function SettingsDialog() {
                   className={`settings-option${checked ? " is-selected" : ""}`}
                   onClick={() => setTheme(option.value)}
                 >
+                  {checked && <span data-glass-highlight="" aria-hidden="true" />}
                   <Icon size={17} aria-hidden="true" />
                   <span>{option.label}</span>
                 </button>
@@ -79,7 +82,8 @@ export function SettingsDialog() {
               <h3 id="settings-language-heading">界面语言</h3>
             </div>
           </div>
-          <div className="segmented settings-options" data-light="pill" role="radiogroup" aria-label="界面语言">
+          <div className="segmented settings-options" data-light="pill" data-glass-host="" role="radiogroup" aria-label="界面语言">
+            <GlassLens value={language} />
             {languageOptions.map((option) => {
               const checked = language === option.value;
               return (
@@ -91,6 +95,7 @@ export function SettingsDialog() {
                   className={`settings-option${checked ? " is-selected" : ""}`}
                   onClick={() => setLanguage(option.value)}
                 >
+                  {checked && <span data-glass-highlight="" aria-hidden="true" />}
                   {option.label}
                 </button>
               );

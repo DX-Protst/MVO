@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 // Dimensions in logical pixels. The displacement map stretches to the live
 // backdrop of the host, so masks and subpixel scrolling remain compositor work.
 const profiles = {
+  control: [102, 36, 18, 8, 14],
   frame: [46, 32, 8, 4, 5],
   readout: [96, 31, 15.5, 7, 11],
   round: [26, 26, 13, 7, 7],
@@ -10,7 +11,7 @@ const profiles = {
   knob: [42, 27, 13.5, 12, 9],
   tools: [480, 42, 21, 7, 13],
   toolbar: [810, 50, 25, 8, 16],
-  panel: [320, 264, 21, 10, 20],
+  panel: [480, 368, 26, 14, 36],
   selection: [440, 140, 12, 6, 10],
   wide: [840, 58, 10, 6, 9],
 };
@@ -78,8 +79,12 @@ function useGlassLight() {
     };
     const move = (event: PointerEvent) => {
       if (reduce.matches) return;
-      const node = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-light]") : null;
-      const light = node && lights.get("light-" + node.dataset.light);
+      const node = event.target instanceof Element ? event.target.closest<HTMLElement>(
+        "[data-light], .button, .icon-button, .menu-content, .popover-content, .toast, .tag-filter-button, .filter-row"
+      ) : null;
+      const name = node?.dataset.light ?? (node?.matches(".icon-button") ? "round"
+        : node?.matches(".menu-content, .popover-content, .toast") ? "panel" : "control");
+      const light = node && lights.get("light-" + name);
       if (!node || !light) {
         if (active) clear();
         return;
@@ -119,7 +124,22 @@ export function GlassFilters() {
             <feImage href={url} preserveAspectRatio="none" result="surface" />
             <feDisplacementMap in="SourceGraphic" in2="surface" scale={thickness * 1.4}
               xChannelSelector="R" yChannelSelector="G" result="refracted" />
-            <feSpecularLighting in="surface" surfaceScale={bevel * 1.3} specularConstant=".72"
+            {/* Only larger surfaces split the spectrum. One displacement
+                pass suffices for the many small marks in a media grid. */}
+            {(name === "panel" || name === "toolbar" || name === "tools") && (
+              <>
+                <feDisplacementMap in="SourceGraphic" in2="surface" scale={thickness * 1.32}
+                  xChannelSelector="R" yChannelSelector="G" result="longWave" />
+                <feDisplacementMap in="SourceGraphic" in2="surface" scale={thickness * 1.48}
+                  xChannelSelector="R" yChannelSelector="G" result="shortWave" />
+                <feColorMatrix in="longWave" result="red" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" />
+                <feColorMatrix in="refracted" result="green" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" />
+                <feColorMatrix in="shortWave" result="blue" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" />
+                <feBlend in="red" in2="green" mode="screen" result="rg" />
+                <feBlend in="rg" in2="blue" mode="screen" result="refracted" />
+              </>
+            )}
+            <feSpecularLighting in="surface" surfaceScale={bevel * 1.3} specularConstant=".55"
               specularExponent="23" lightingColor="#ffffff" result="glint">
               <feDistantLight id={"light-" + name} azimuth="235" elevation="37" />
             </feSpecularLighting>

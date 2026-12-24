@@ -111,7 +111,7 @@ export function WorkspaceView() {
           )}
         </div>
 
-        <div className="topbar-actions">
+        <div className="topbar-actions" data-light="tools">
           <button
             type="button"
             className={`icon-button remote-topbar-button${remoteActive ? " is-active" : ""}`}

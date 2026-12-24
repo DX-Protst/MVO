@@ -1,3 +1,4 @@
+import { GlassLens } from "../vendor/liquid-glass/glass-lens";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
@@ -17,7 +18,7 @@ import {
   Search,
   SearchX,
   Sparkles,
-  Square,
+  Circle,
   Star,
   WifiOff,
   X,
@@ -785,12 +786,13 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
           {allVisibleSelected ? (
             <Check size={15} aria-hidden="true" />
           ) : (
-            <Square size={14} aria-hidden="true" />
+            <Circle size={15} aria-hidden="true" />
           )}
           <span>{allVisibleSelected ? "取消全选" : "全选当前结果"}</span>
         </button>
         <SortMenu />
-        <div className="segmented view-toggle" data-light="pill" role="group" aria-label="资源显示方式">
+        <div className="segmented view-toggle" data-light="pill" data-glass-host="" role="group" aria-label="资源显示方式">
+          <GlassLens value={viewMode} />
           <button
             type="button"
             aria-label="缩略图网格"
@@ -798,6 +800,7 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
             title="缩略图网格"
             onClick={() => setViewMode("grid")}
           >
+            {viewMode === "grid" && <span data-glass-highlight="" aria-hidden="true" />}
             <Grid3X3 size={17} aria-hidden="true" />
           </button>
           <button
@@ -807,6 +810,7 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
             title="详细列表"
             onClick={() => setViewMode("list")}
           >
+            {viewMode === "list" && <span data-glass-highlight="" aria-hidden="true" />}
             <List size={18} aria-hidden="true" />
           </button>
         </div>

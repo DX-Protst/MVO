@@ -9,7 +9,7 @@ import {
   Trash2,
 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import packageJson from "../../package.json";
 import { HomeGlass } from "../components/HomeGlass";
@@ -22,11 +22,18 @@ import { useRemoteStore } from "../remoteStore";
 import type { RecentProject } from "../types";
 
 function ProjectFolder({ available }: { available: boolean }) {
+  const face = useId();
   return (
     <svg className="project-mark" width="32" height="28" viewBox="0 0 32 28" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id={face} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={available ? "#96e4ff" : "#e3eaf0"} />
+          <stop offset="1" stopColor={available ? "#39a7ff" : "#aebac6"} />
+        </linearGradient>
+      </defs>
       <path fill="currentColor" d="M1 6a3 3 0 0 1 3-3h7c2 0 3 3 5 3h12a3 3 0 0 1 3 3v13H1z" />
-      <rect x="3" y="8" width="26" height="10" rx="1.75" fill="white" fillOpacity=".92" />
-      <rect className="folder-cover" x="1" y="9.5" width="30" height="16" rx="3" />
+      <rect className="folder-paper" x="3" y="8" width="26" height="13" rx="1.75" fill="white" fillOpacity=".92" />
+      <rect className="folder-cover" fill={`url(#${face})`} stroke="#ffffff50" strokeWidth=".5" x="1" y="9.5" width="30" height="16" rx="3" />
       {!available && <path d="m13.5 15 5 5m0-5-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />}
     </svg>
   );

@@ -43,15 +43,10 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 
 ### Typography
 
-- **Heading Font:** Plus Jakarta Sans
-- **Body Font:** Plus Jakarta Sans
-- **Mood:** friendly, modern, saas, clean, approachable, professional
-- **Google Fonts:** [Plus Jakarta Sans + Plus Jakarta Sans](https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap)
-
-**CSS Import:**
-```css
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
-```
+Use the local platform font with optical sizing. Headings prefer SF Pro Display,
+controls and body copy prefer SF Pro Text, and Chinese uses PingFang SC where
+available. Windows falls back to Segoe UI Variable and Noto Sans SC or Microsoft
+YaHei UI. Source the stacks from `src/styles.css`. Keep time and counts tabular.
 
 ### Spacing Variables
 

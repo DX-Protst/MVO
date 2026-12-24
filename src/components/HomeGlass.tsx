@@ -1,3 +1,4 @@
+import { stepSpring } from "../vendor/liquid-glass/engine";
 import { useEffect, useRef } from "react";
 import fragment from "./home-glass.frag?raw";
 
@@ -43,6 +44,7 @@ function createRenderer(gl: WebGL2RenderingContext, photo: HTMLImageElement) {
   gl.generateMipmap(gl.TEXTURE_2D);
 
   const uniform = (name: string) => gl.getUniformLocation(program, name);
+  const selection = uniform("selection");
   const viewport = uniform("viewport"), density = uniform("density"), night = uniform("night");
   const light = uniform("light"), rect = uniform("rect"), lift = uniform("lift"), material = uniform("material");
   return {
@@ -52,6 +54,9 @@ function createRenderer(gl: WebGL2RenderingContext, photo: HTMLImageElement) {
       gl.uniform1f(density, dpr);
       gl.uniform1f(night, document.documentElement.dataset.theme === "dark" ? 1 : 0);
       gl.uniform2f(light, x, y);
+    },
+    row(y: number, height: number, opacity: number, stretch: number) {
+      gl.uniform4f(selection, y, height, opacity, stretch);
     },
     lens(type: number, amount: number, box: DOMRect, dpr: number) {
       const { left, top, width, height, bottom } = box;
@@ -83,8 +88,10 @@ export function HomeGlass() {
     const reduce = matchMedia("(prefers-reduced-motion: reduce)");
     const opaque = matchMedia("(forced-colors: active), (prefers-reduced-transparency: reduce)");
     const panes = Array.from(host.querySelectorAll<HTMLElement>("[data-lens]"), (el) => ({
-      el, type: materials.indexOf(el.dataset.lens!), lift: 0, speed: 0,
+      el, type: materials.indexOf(el.dataset.lens!), lift: { x: 0, v: 0 },
     }));
+    const rowY = { x: 0, v: 0 }, visible = { x: 0, v: 0 }, squeeze = { x: 0, v: 0 };
+    let rowHeight = 0;
     let renderer: ReturnType<typeof createRenderer>;
     let x = -500, y = -500, targetX = x, targetY = y;
     let frame = 0, previous = 0;
@@ -109,27 +116,39 @@ export function HomeGlass() {
       if (reduce.matches) x = y = -500;
       else if (Math.abs(targetX - x) + Math.abs(targetY - y) > .25) schedule();
 
-      for (const pane of panes) {
-        if (!(pane.el instanceof HTMLButtonElement)) continue;
-        const { el } = pane;
+      const row = host.querySelector<HTMLElement>(".recent-card:has(.recent-main):hover")
+        ?? host.querySelector<HTMLElement>(".recent-card:has(:focus-visible)");
+      if (!row) rowY.v = 0;
+      if (row) {
+        const box = row.getBoundingClientRect();
+        const center = box.y + box.height / 2;
+        rowHeight = box.height / 2 - 3;
+        if (!visible.x || reduce.matches) Object.assign(rowY, { x: center, v: 0 });
+        if (stepSpring(rowY, center, { omega: 26, zeta: .76 }, dt)) schedule();
+      }
+      const active = Number(row?.matches(":has(:active)") ?? false);
+      if (reduce.matches) {
+        Object.assign(visible, { x: Number(!!row), v: 0 });
+        Object.assign(squeeze, { x: 0, v: 0 });
+      } else {
+        if (stepSpring(visible, Number(!!row), { omega: 23, zeta: .88 }, dt)) schedule();
+        if (stepSpring(squeeze, active, { omega: 36, zeta: .57 }, dt)) schedule();
+      }
+
+      for (const { el, lift } of panes) {
+        if (!(el instanceof HTMLButtonElement)) continue;
         const goal = reduce.matches || el.matches(":disabled") ? 0
           : el.matches(":active") ? -1 : el.matches(":hover, :focus-visible") ? 1 : 0;
-        if (pane.lift === goal && !pane.speed) continue;
-        // Damped spring. Substep at low refresh rates and sleep at rest.
-        const steps = Math.ceil(dt * 120);
-        for (let i = 0; i < steps; i++) {
-          pane.speed += (520 * (goal - pane.lift) - 32 * pane.speed) * dt / steps;
-          pane.lift += pane.speed * dt / steps;
-        }
-        if (reduce.matches || Math.abs(pane.lift - goal) + Math.abs(pane.speed) < .005) {
-          pane.lift = goal;
-          pane.speed = 0;
-        } else schedule();
-        el.style.scale = String(1 + pane.lift * (pane.lift > 0 ? .027 : .04));
+        if (lift.x === goal && !lift.v) continue;
+        if (reduce.matches) Object.assign(lift, { x: 0, v: 0 });
+        else if (stepSpring(lift, goal, { omega: 26, zeta: .57 }, dt)) schedule();
+        el.style.scale = String(1 + lift.x * (lift.x > 0 ? .035 : .048));
       }
       renderer.start(dpr, x, y);
+      const stretch = Math.min(6, Math.abs(rowY.v) / 185);
+      renderer.row(rowY.x, rowHeight + stretch - squeeze.x * 3, visible.x, -stretch - squeeze.x * 6);
       for (const pane of panes) {
-        renderer.lens(pane.type, pane.lift, pane.el.getBoundingClientRect(), dpr);
+        renderer.lens(pane.type, pane.lift.x, pane.el.getBoundingClientRect(), dpr);
       }
       if (!host.dataset.optics) host.dataset.optics = "ready";
     }
@@ -141,7 +160,7 @@ export function HomeGlass() {
       delete host.dataset.optics;
       for (const pane of panes) {
         pane.el.style.removeProperty("scale");
-        pane.lift = pane.speed = 0;
+        pane.lift.x = pane.lift.v = 0;
       }
     }
     function initialize() {
@@ -172,7 +191,7 @@ export function HomeGlass() {
       x = y = targetX = targetY = -500;
       schedule();
     }, options);
-    for (const event of ["pointerdown", "pointerup", "pointercancel", "focusin", "focusout", "keydown", "keyup", "scroll"]) {
+    for (const event of ["pointerover", "pointerout", "pointerdown", "pointerup", "pointercancel", "focusin", "focusout", "keydown", "keyup", "scroll"]) {
       host.addEventListener(event, schedule, options);
     }
     const resize = new ResizeObserver(schedule);

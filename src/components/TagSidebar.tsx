@@ -1,3 +1,4 @@
+import { GlassLens } from "../vendor/liquid-glass/glass-lens";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   AudioLines,
@@ -345,13 +346,15 @@ export function TagSidebar() {
           }
         >
           <span className="tag-mode-label">匹配</span>
-          <div className="segmented" role="group" aria-label="多标签匹配方式">
+          <div className="segmented" data-glass-host="" role="group" aria-label="多标签匹配方式">
+            <GlassLens value={filters.tagMode} />
             <button
               type="button"
               className={filters.tagMode === "any" ? "is-active" : ""}
               aria-pressed={filters.tagMode === "any"}
               onClick={() => setTagMode("any")}
             >
+              {filters.tagMode === "any" && <span data-glass-highlight="" aria-hidden="true" />}
               任一标签
             </button>
             <button
@@ -360,6 +363,7 @@ export function TagSidebar() {
               aria-pressed={filters.tagMode === "all"}
               onClick={() => setTagMode("all")}
             >
+              {filters.tagMode === "all" && <span data-glass-highlight="" aria-hidden="true" />}
               全部标签
             </button>
           </div>
