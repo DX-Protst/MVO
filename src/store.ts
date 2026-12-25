@@ -166,7 +166,7 @@ export interface AppStore {
   toggleSelection: (id: string) => void;
   selectAll: (ids: string[]) => void;
   clearSelection: () => void;
-  pruneSelection: (validIds: string[]) => void;
+  pruneSelection: (validIds: ReadonlySet<string>) => void;
   toggleSidebar: () => void;
   closeSidebar: () => void;
   toggleInspector: () => void;
@@ -650,8 +650,7 @@ export const useAppStore = create<AppStore>()((set, get) => {
     },
     selectAll: (ids) => set({ selectedIds: [...ids], selectionAnchorId: null }),
     clearSelection: () => set({ selectedIds: [], selectionAnchorId: null }),
-    pruneSelection: (validIds) => {
-      const valid = new Set(validIds);
+    pruneSelection: (valid) => {
       const selectedIds = get().selectedIds.filter((id) => valid.has(id));
       const selectionAnchorId =
         get().selectionAnchorId && valid.has(get().selectionAnchorId as string)

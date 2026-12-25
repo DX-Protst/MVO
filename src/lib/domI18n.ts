@@ -1,9 +1,10 @@
 import type { Locale } from "../types";
 import { translateUiText } from "./i18n";
 
-const textSources = new WeakMap<Text, string>();
-const attributeSources = new WeakMap<Element, Map<string, string>>();
+let textSources = new WeakMap<Text, string>();
+let attributeSources = new WeakMap<Element, Map<string, string>>();
 const TRANSLATED_ATTRIBUTES = ["aria-label", "title", "placeholder", "alt", "aria-description", "aria-valuetext"];
+const translatedSelector = TRANSLATED_ATTRIBUTES.map(name => "[" + name + "]").join(",");
 const SKIP_TEXT_SELECTOR =
     "script, style, noscript, textarea, code, [data-no-translate], .tag-pill-name, .tag-row-name, .tag-picker-option-name, .mini-tag span, .asset-card-name, .asset-list-title, .inspector-title h3, .overview-path, .overview-intro h3, .detail-path-row code, .timeline-clip-name, .timeline-photo-preview-meta strong, .timeline-remote-preview-name, .timeline-remote-preview-description p, .topbar-project-copy h1, .topbar-project-copy p, .recent-card h3, .recent-card p, .ai-result-title strong, .ai-tag-choice > span, .ai-error-panel li > span:first-child";
 
@@ -63,8 +64,8 @@ function walk(root: Node) {
     node = walker.nextNode();
   }
   const elements = root.nodeType === Node.ELEMENT_NODE
-    ? [root as Element, ...(root as Element).querySelectorAll("*")]
-    : [...scope.querySelectorAll("*")];
+    ? [root as Element, ...(root as Element).querySelectorAll(translatedSelector)]
+    : [...scope.querySelectorAll(translatedSelector)];
   for (const element of elements) {
     for (const name of TRANSLATED_ATTRIBUTES) {
       const value = element.getAttribute(name);
@@ -82,8 +83,16 @@ export function startDomTranslation(locale: Locale): () => void {
   switchingLocale = currentLocale !== locale;
   currentLocale = locale;
   if (observer) observer.disconnect();
-  walk(document.body);
+  // Chinese is the source of the UI. Restore translated nodes once, then
+  // let React own future updates without scanning every new card and SVG.
+  if (switchingLocale || locale !== "zh-CN") walk(document.body);
   switchingLocale = false;
+  if (locale === "zh-CN") {
+    textSources = new WeakMap();
+    attributeSources = new WeakMap();
+    observer = null;
+    return () => {};
+  }
   observer = new MutationObserver((records) => {
     for (const record of records) {
       if (record.type === "childList") {

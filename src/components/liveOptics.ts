@@ -1,3 +1,5 @@
+import { paneGlass } from "./paneGlass";
+
 // Each lens samples the compositor's live backdrop. Share the *geometry*
 // of identical lenses, never their pixels, light direction or press state.
 const panels = ".dialog-content, .popover-content, .menu-content, .toast, .timeline-photo-preview, .timeline-remote-preview";
@@ -27,17 +29,26 @@ export function attachOptics(root: SVGSVGElement, surface: (shape: number[]) => 
   const ns = "http://www.w3.org/2000/svg";
   const defs = document.createElementNS(ns, "defs");
   root.append(defs);
+  const background = paneGlass();
   let serial = 0;
   const maps = new Map<string, string>();
-  const lenses = new Map<HTMLElement, { filter: SVGFilterElement; key: string }>();
+  const lenses = new Map<HTMLElement, { filter: SVGFilterElement; key: string; baseline: number }>();
   const resize = new ResizeObserver(entries => {
-    for (const entry of entries) {
+    // A newly visible row can mount many lenses in a single frame. Do all
+    // layout/style reads first so installing one filter can't flush the next.
+    const sizes = entries.map(entry => {
       const el = entry.target as HTMLElement;
+      return { el, width: el.offsetWidth, height: el.offsetHeight,
+        corner: getComputedStyle(el).borderTopLeftRadius };
+    });
+    for (const { el, width, height, corner } of sizes) {
       const lens = lenses.get(el);
       if (!lens) continue;
-      const width = el.offsetWidth, height = el.offsetHeight;
-      if (!width || !height) continue;
-      const corner = getComputedStyle(el).borderTopLeftRadius;
+      if (!width || !height) {
+        background.remove(el);
+        lens.key = "";
+        continue;
+      }
       const half = Math.min(width, height) / 2;
       const radius = Math.min(half, parseFloat(corner) * (corner.endsWith("%") ? half / 50 : 1));
       const panel = el.matches(panels);
@@ -47,11 +58,14 @@ export function attachOptics(root: SVGSVGElement, surface: (shape: number[]) => 
       const shape = [width, height, radius, bevel];
       const key = shape.join("/");
       if (lens.key === key) continue;
+      let map = maps.get(key);
+      if (!map) {
+        map = surface(shape);
+        if (!map) continue;
+        if (maps.size >= 96) maps.delete(maps.keys().next().value!);
+        maps.set(key, map);
+      }
       lens.key = key;
-      const map = maps.get(key) ?? surface(shape);
-      if (!map) continue;
-      if (maps.size >= 96) maps.delete(maps.keys().next().value!);
-      maps.set(key, map);
       const filter = lens.filter;
       const template = root.querySelector(panel || pane || bar ? "#glass-panel" : "#glass-control")!;
       filter.replaceChildren(...Array.from(template.children, child => child.cloneNode(true)));
@@ -64,12 +78,14 @@ export function attachOptics(root: SVGSVGElement, surface: (shape: number[]) => 
       shine.setAttribute("specularExponent", "17");
       const rays = [...filter.querySelectorAll("feDisplacementMap")];
       const respond: Contact = (strength, x, y) => {
-        const gain = (el.matches(persistent) ? .60 : 0) + strength;
+        const gain = lens.baseline + strength;
         const power = Math.min(1.26, gain * 1.5);
         const depth = bevel * (panel ? 2.3 : 1.65) * power;
         rays.forEach((ray, index) => ray.setAttribute("scale",
           (depth * [1, .963, 1.037][index]).toFixed(2)));
-        shine.setAttribute("specularConstant", (.36 * power).toFixed(3));
+        // At exactly zero Chromium renders the lighting input as an opaque
+        // dark disc during spring undershoot. Keep it below one 8-bit step.
+        shine.setAttribute("specularConstant", Math.max(.001, .36 * power).toFixed(3));
         light.setAttribute("azimuth", String(235 + strength * (115 * (x - .5) + 60 * (y - .5))));
         light.setAttribute("elevation", String(40 + strength * 13 * (.5 - y)));
       };
@@ -78,35 +94,44 @@ export function attachOptics(root: SVGSVGElement, surface: (shape: number[]) => 
       if (!filter.isConnected) defs.append(filter);
       el.style.setProperty("--optic", 'url("#' + filter.id + '")');
       el.dataset.optic = panel ? "panel" : pane ? "pane" : bar ? "bar" : "control";
+      if (pane) background.update(el);
     }
   });
   function remove(el: HTMLElement) {
+    background.remove(el);
     resize.unobserve(el);
-    lenses.get(el)?.filter.remove();
+    const filter = lenses.get(el)?.filter;
     contacts.delete(el);
     lenses.delete(el);
     el.style.removeProperty("--optic");
     delete el.dataset.optic;
+    filter?.remove();
   }
   function sync(el: HTMLElement) {
-    const wanted = !reduce.matches && el.isConnected &&
-      el.matches(persistent + "," + transient) && !el.matches(ignore);
-    if (wanted === lenses.has(el)) {
-      if (wanted) illuminate(el, Number(el.style.getPropertyValue("--touch-light")), .5, .5);
+    const lens = lenses.get(el);
+    const baseline = el.matches(persistent) ? .60 : 0;
+    if (reduce.matches || !el.isConnected || (!baseline && !el.matches(transient)) || el.matches(ignore)) {
+      if (lens) remove(el);
       return;
     }
-    if (!wanted) return remove(el);
+    if (lens) {
+      if (baseline !== lens.baseline) {
+        lens.baseline = baseline;
+        illuminate(el, Number(el.style.getPropertyValue("--touch-light")), .5, .5);
+      }
+      return;
+    }
     const filter = document.createElementNS(ns, "filter");
     filter.id = "optic-" + ++serial;
     filter.setAttribute("color-interpolation-filters", "sRGB");
     for (const name of ["x", "y"]) filter.setAttribute(name, "0");
     for (const name of ["width", "height"]) filter.setAttribute(name, "100%");
-    lenses.set(el, { filter, key: "" });
+    lenses.set(el, { filter, key: "", baseline });
     resize.observe(el, { box: "border-box" });
   }
   function scan(node: Element) {
     if (node instanceof HTMLElement) sync(node);
-    node.querySelectorAll<HTMLElement>(persistent + "," + transient).forEach(sync);
+    if (node.childElementCount) node.querySelectorAll<HTMLElement>(persistent + "," + transient).forEach(sync);
   }
   const rescan = () => {
     if (reduce.matches) lenses.forEach((_, el) => remove(el));
@@ -115,12 +140,19 @@ export function attachOptics(root: SVGSVGElement, surface: (shape: number[]) => 
   const observer = new MutationObserver(records => {
     let removed = false;
     for (const change of records) {
-      if (root.contains(change.target)) continue;
+      if (!(change.target instanceof HTMLElement)) continue;
       if (change.type === "attributes") {
-        if (change.target instanceof HTMLElement) sync(change.target);
+        sync(change.target);
       } else {
         for (const node of change.addedNodes) if (node instanceof HTMLElement) scan(node);
-        if (change.removedNodes.length) removed = true;
+        if (!removed) {
+          for (const node of change.removedNodes) {
+            if (node instanceof HTMLElement && (lenses.has(node) || node.childElementCount)) {
+              removed = true;
+              break;
+            }
+          }
+        }
       }
     }
     if (removed) lenses.forEach((_, el) => { if (!el.isConnected) remove(el); });
@@ -134,6 +166,7 @@ export function attachOptics(root: SVGSVGElement, surface: (shape: number[]) => 
     observer.disconnect();
     resize.disconnect();
     lenses.forEach((_, el) => remove(el));
+    background.dispose();
     defs.remove();
   };
 }

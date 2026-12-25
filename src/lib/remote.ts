@@ -30,6 +30,9 @@ export function buildRemoteOverlay(
   serverPeers: RemotePeerSnapshotView[],
 ): RemoteOverlay {
   if (!local) return { assets: [], tags: [], tagGroups: [], laneCount: 0 };
+  if (!clientSnapshot && !serverPeers.length) {
+    return { assets: [], tags: [], tagGroups: [], laneCount: local.laneCount };
+  }
   const assets: Asset[] = [];
   const tags: Tag[] = [];
   const tagGroups: TagGroup[] = [];

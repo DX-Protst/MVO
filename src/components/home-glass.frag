@@ -51,6 +51,8 @@ vec3 transmit(vec2 point, Surface glass, float gap, float blur) {
 
 float shine(Surface glass, vec2 delta, float reach) {
   float nearLight = 1. - smoothstep(0., reach, length(delta));
+  // For a flat interior both rim and slope are zero.
+  if (glass.normal.z == 1. && glass.depth >= 1.35) return .44 * .038 + nearLight * .047;
   vec2 sun = vec2(-.53, -.85);
   vec2 direction = normalize(sun + nearLight * delta * .026);
   float alignment = dot(glass.edge, direction);
@@ -76,7 +78,7 @@ void main() {
   vec2 sampleAt = p - local * (panel ? .032 : .065 + .034 * lift);
   sampleAt += gaze * (panel ? 5.5 : 1.6);
   float row = 0., rowLight = 0.;
-  if (panel && selection.z > .001) {
+  if (panel && selection.z > .001 && abs(p.y - selection.x) <= selection.y + .6) {
     // A thinner lens over the main pane. Offset the incoming ray before
     // sampling the scene, keeping labels in the crisp DOM foreground.
     vec2 pos = vec2(local.x, p.y - selection.x);

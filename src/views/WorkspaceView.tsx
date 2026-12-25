@@ -43,8 +43,8 @@ export function WorkspaceView() {
 
   useEffect(() => {
     if (!snapshot) return;
-    pruneSelection(filtered.map((asset) => asset.id));
-  }, [filtered, pruneSelection, snapshot]);
+    pruneSelection(visibleIds);
+  }, [visibleIds, pruneSelection, snapshot]);
 
   useEffect(() => {
     if (!snapshot) return;
