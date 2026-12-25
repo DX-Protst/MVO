@@ -1,3 +1,4 @@
+import packageJson from "../../package.json";
 import type {
   AiAnalysisResult,
   AiApplyItem,
@@ -725,7 +726,7 @@ export const mockApi = {
     mockBuiltinLoaded = false;
   },
   async checkForUpdates(): Promise<UpdateCheck> {
-    return { currentVersion: "0.4.0", latestVersion: "0.4.0", available: false, releaseUrl: null, notes: null, assetName: null, assetUrl: null, assetSize: null, digest: null };
+    return { currentVersion: packageJson.version, latestVersion: packageJson.version, available: false, releaseUrl: null, notes: null, assetName: null, assetUrl: null, assetSize: null, digest: null };
   },
   async downloadUpdate(): Promise<string> {
     throw new Error("浏览器演示模式不会下载更新。");

@@ -13,7 +13,8 @@ import { useId, useState } from "react";
 
 import packageJson from "../../package.json";
 import { HomeGlass } from "../components/HomeGlass";
-import { LogoMark, SettingsButton } from "../components/Primitives";
+import { SettingsButton } from "../components/Primitives";
+import { WindowHeader } from "../components/WindowHeader";
 import { NewWorkspaceDialog } from "../components/WorkspaceDialogs";
 import { api, isTauriRuntime } from "../lib/api";
 import { formatRelativeTime, getErrorMessage } from "../lib/format";
@@ -75,14 +76,7 @@ export function HomeView() {
   return (
     <div className="home-shell">
       <HomeGlass />
-      <header className="home-header">
-        <div className="brand-inline">
-          <LogoMark size={32} />
-          <div className="brand-copy">
-            <span className="brand-name">MVO</span>
-            <span className="brand-tagline">Multiple Video Organizer</span>
-          </div>
-        </div>
+      <WindowHeader>
         <div className="home-header-actions" data-lens="tools">
           <button
             type="button"
@@ -103,157 +97,159 @@ export function HomeView() {
           </button>
           <SettingsButton />
         </div>
-      </header>
+      </WindowHeader>
 
-      <main className="home-main">
-        <section className="home-hero" aria-labelledby="home-title">
-          <h1 id="home-title">素材工作区</h1>
-          <div className="home-actions">
-            <button
-              type="button"
-              className="button button-accent button-large"
-              data-lens="create"
-              onClick={() => setNewWorkspaceOpen(true)}
-              disabled={busy}
-            >
-              <FolderPlus size={18} aria-hidden="true" />
-              新建项目工作区
-            </button>
-            <button
-              type="button"
-              className="button button-secondary button-large"
-              data-lens="open"
-              onClick={() => void chooseAndOpen("选择已有工作区文件夹")}
-              disabled={busy || choosing}
-            >
-              <FolderOpen size={18} aria-hidden="true" />
-              {choosing ? "正在选择…" : "打开已有工作区"}
-            </button>
-          </div>
-        </section>
-
-        <section className="recent-section" data-lens="recents" aria-labelledby="recent-title">
-          <div className="section-heading">
-            <h2 id="recent-title">
-              最近项目
-              {recents.length > 0 && <span className="project-count">{recents.length}</span>}
-            </h2>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="刷新列表"
-              title="刷新列表"
-              onClick={() => void refreshRecents()}
-              disabled={booting}
-            >
-              <RefreshCw size={15} aria-hidden="true" />
-            </button>
-          </div>
-
-          {booting ? (
-            <div
-              className="recent-grid"
-              role="status"
-              aria-busy="true"
-              aria-label="正在读取最近项目"
-            >
-              {[0, 1, 2].map((item) => (
-                <div className="recent-card recent-card-skeleton" key={item}>
-                  <span className="skeleton-line skeleton-title" />
-                  <span className="skeleton-line" />
-                  <span className="skeleton-line skeleton-short" />
-                </div>
-              ))}
-            </div>
-          ) : recents.length === 0 ? (
-            <div className="empty-recents">
-              <div className="empty-icon" aria-hidden="true">
-                <FolderPlus size={24} />
-              </div>
-              <h3>还没有项目工作区</h3>
-              <p>新建一个工作区，再把这次旅拍的素材从相机或手机放进对应文件夹。</p>
+      <div className="home-scroll">
+        <main className="home-main">
+          <section className="home-hero" aria-labelledby="home-title">
+            <h1 id="home-title">素材工作区</h1>
+            <div className="home-actions">
               <button
                 type="button"
-                className="button button-accent"
+                className="button button-accent button-large"
+                data-lens="create"
                 onClick={() => setNewWorkspaceOpen(true)}
+                disabled={busy}
               >
-                <FolderPlus size={16} aria-hidden="true" />
-                新建第一个工作区
+                <FolderPlus size={18} aria-hidden="true" />
+                新建项目工作区
+              </button>
+              <button
+                type="button"
+                className="button button-secondary button-large"
+                data-lens="open"
+                onClick={() => void chooseAndOpen("选择已有工作区文件夹")}
+                disabled={busy || choosing}
+              >
+                <FolderOpen size={18} aria-hidden="true" />
+                {choosing ? "正在选择…" : "打开已有工作区"}
               </button>
             </div>
-          ) : (
-            <div className="recent-grid">
-              {recents.map((record) => (
-                <article
-                  className={`recent-card${record.available ? "" : " is-unavailable"}`}
-                  key={`${record.workspaceId}:${record.path}`}
-                >
-                  <button
-                    type="button"
-                    className="recent-main"
-                    onClick={() => void openRecent(record)}
-                    disabled={busy}
-                  >
-                    <span className="sr-only">
-                      {record.available ? "打开项目：" : "重新定位项目："}
-                    </span>
-                    <ProjectFolder available={record.available} />
-                    <span className="recent-info" data-no-translate="">
-                      <strong>{record.name}</strong>
-                      <span className="recent-path" title={record.path}>{record.path}</span>
-                    </span>
-                    {record.available ? (
-                      <span className="recent-count">{record.assetCount} 条素材</span>
-                    ) : (
-                      <span className="recent-missing">位置不可用</span>
-                    )}
-                    <span className="recent-date">{formatRelativeTime(record.lastOpenedAtMs)}</span>
-                    {!record.available ? (
-                      <span className="sr-only">点击以重新选择文件夹位置</span>
-                    ) : null}
-                  </button>
-                  <div className="recent-footer">
-                    <DropdownMenu.Root>
-                      <DropdownMenu.Trigger asChild>
-                        <button
-                          type="button"
-                          className="icon-button icon-button-quiet icon-button-small"
-                          aria-label={`项目 ${record.name} 的更多操作`}
-                        >
-                          <MoreHorizontal size={17} aria-hidden="true" />
-                        </button>
-                      </DropdownMenu.Trigger>
-                      <DropdownMenu.Portal>
-                        <DropdownMenu.Content className="menu-content" sideOffset={5} align="end">
-                          <DropdownMenu.Item
-                            className="menu-item menu-item-danger"
-                            onSelect={() => void forgetRecent(record.path)}
-                          >
-                            <Trash2 size={15} aria-hidden="true" />
-                            移出最近项目列表
-                          </DropdownMenu.Item>
-                        </DropdownMenu.Content>
-                      </DropdownMenu.Portal>
-                    </DropdownMenu.Root>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
-      </main>
+          </section>
 
-      <footer className="home-footer">
-        {isTauriRuntime() ? (
-          <span>
-            <ShieldCheck size={14} aria-hidden="true" />
-            数据只保存在你的电脑和工作区文件夹中
-          </span>
-        ) : (
-          <span>当前是浏览器演示模式，素材、缩略图与标签均为示例数据。</span>
-        )}
-        <span>MVO {packageJson.version}</span>
-      </footer>
+          <section className="recent-section" data-lens="recents" aria-labelledby="recent-title">
+            <div className="section-heading">
+              <h2 id="recent-title">
+                最近项目
+                {recents.length > 0 && <span className="project-count">{recents.length}</span>}
+              </h2>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="刷新列表"
+                title="刷新列表"
+                onClick={() => void refreshRecents()}
+                disabled={booting}
+              >
+                <RefreshCw size={15} aria-hidden="true" />
+              </button>
+            </div>
+
+            {booting ? (
+              <div
+                className="recent-grid"
+                role="status"
+                aria-busy="true"
+                aria-label="正在读取最近项目"
+              >
+                {[0, 1, 2].map((item) => (
+                  <div className="recent-card recent-card-skeleton" key={item}>
+                    <span className="skeleton-line skeleton-title" />
+                    <span className="skeleton-line" />
+                    <span className="skeleton-line skeleton-short" />
+                  </div>
+                ))}
+              </div>
+            ) : recents.length === 0 ? (
+              <div className="empty-recents">
+                <div className="empty-icon" aria-hidden="true">
+                  <FolderPlus size={24} />
+                </div>
+                <h3>还没有项目工作区</h3>
+                <p>新建一个工作区，再把这次旅拍的素材从相机或手机放进对应文件夹。</p>
+                <button
+                  type="button"
+                  className="button button-accent"
+                  onClick={() => setNewWorkspaceOpen(true)}
+                >
+                  <FolderPlus size={16} aria-hidden="true" />
+                  新建第一个工作区
+                </button>
+              </div>
+            ) : (
+              <div className="recent-grid">
+                {recents.map((record) => (
+                  <article
+                    className={`recent-card${record.available ? "" : " is-unavailable"}`}
+                    key={`${record.workspaceId}:${record.path}`}
+                  >
+                    <button
+                      type="button"
+                      className="recent-main"
+                      onClick={() => void openRecent(record)}
+                      disabled={busy}
+                    >
+                      <span className="sr-only">
+                        {record.available ? "打开项目：" : "重新定位项目："}
+                      </span>
+                      <ProjectFolder available={record.available} />
+                      <span className="recent-info" data-no-translate="">
+                        <strong>{record.name}</strong>
+                        <span className="recent-path" title={record.path}>{record.path}</span>
+                      </span>
+                      {record.available ? (
+                        <span className="recent-count">{record.assetCount} 条素材</span>
+                      ) : (
+                        <span className="recent-missing">位置不可用</span>
+                      )}
+                      <span className="recent-date">{formatRelativeTime(record.lastOpenedAtMs)}</span>
+                      {!record.available ? (
+                        <span className="sr-only">点击以重新选择文件夹位置</span>
+                      ) : null}
+                    </button>
+                    <div className="recent-footer">
+                      <DropdownMenu.Root>
+                        <DropdownMenu.Trigger asChild>
+                          <button
+                            type="button"
+                            className="icon-button icon-button-quiet icon-button-small"
+                            aria-label={`项目 ${record.name} 的更多操作`}
+                          >
+                            <MoreHorizontal size={17} aria-hidden="true" />
+                          </button>
+                        </DropdownMenu.Trigger>
+                        <DropdownMenu.Portal>
+                          <DropdownMenu.Content className="menu-content" sideOffset={5} align="end">
+                            <DropdownMenu.Item
+                              className="menu-item menu-item-danger"
+                              onSelect={() => void forgetRecent(record.path)}
+                            >
+                              <Trash2 size={15} aria-hidden="true" />
+                              移出最近项目列表
+                            </DropdownMenu.Item>
+                          </DropdownMenu.Content>
+                        </DropdownMenu.Portal>
+                      </DropdownMenu.Root>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        </main>
+
+        <footer className="home-footer">
+          {isTauriRuntime() ? (
+            <span>
+              <ShieldCheck size={14} aria-hidden="true" />
+              数据只保存在你的电脑和工作区文件夹中
+            </span>
+          ) : (
+            <span>当前是浏览器演示模式，素材、缩略图与标签均为示例数据。</span>
+          )}
+          <span>MVO {packageJson.version}</span>
+        </footer>
+      </div>
 
       <NewWorkspaceDialog open={newWorkspaceOpen} onOpenChange={setNewWorkspaceOpen} />
     </div>

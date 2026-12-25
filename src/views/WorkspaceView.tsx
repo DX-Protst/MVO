@@ -10,7 +10,8 @@ import { useEffect, useMemo } from "react";
 
 import { AssetBrowser } from "../components/AssetBrowser";
 import { Inspector } from "../components/Inspector";
-import { LogoMark, SettingsButton } from "../components/Primitives";
+import { SettingsButton } from "../components/Primitives";
+import { WindowHeader } from "../components/WindowHeader";
 import { TagSidebar } from "../components/TagSidebar";
 import { TimelinePanel } from "../components/TimelinePanel";
 import { visibleAssets } from "../lib/filtering";
@@ -60,7 +61,7 @@ export function WorkspaceView() {
 
   return (
     <div className="workspace-shell">
-      <header className="workspace-topbar">
+      <WindowHeader project={
         <div className="topbar-project">
           <button
             type="button"
@@ -71,13 +72,12 @@ export function WorkspaceView() {
           >
             <ArrowLeft size={18} aria-hidden="true" />
           </button>
-          <LogoMark size={28} />
           <div className="topbar-project-copy">
             <h1 title={workspace.name}>{workspace.name}</h1>
             <p title={workspace.path}>{workspace.path}</p>
           </div>
         </div>
-
+      }>
         <div className="topbar-status">
           {scan.running ? (
             <div
@@ -147,7 +147,7 @@ export function WorkspaceView() {
           </button>
           <SettingsButton />
         </div>
-      </header>
+      </WindowHeader>
 
       <div className="workspace-body">
         <TagSidebar />

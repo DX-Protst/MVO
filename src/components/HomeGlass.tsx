@@ -58,7 +58,7 @@ function createRenderer(gl: WebGL2RenderingContext, photo: HTMLImageElement) {
     row(y: number, height: number, opacity: number, stretch: number) {
       gl.uniform4f(selection, y, height, opacity, stretch);
     },
-    lens(type: number, amount: number, box: DOMRect, dpr: number) {
+    lens(type: number, amount: number, box: DOMRect, dpr: number, header: number) {
       const { left, top, width, height, bottom } = box;
       // Restrict shading to the actual pane, even on a 4K display.
       gl.viewport(Math.floor(left * dpr) - 1, gl.drawingBufferHeight - Math.ceil(bottom * dpr) - 1,
@@ -66,7 +66,14 @@ function createRenderer(gl: WebGL2RenderingContext, photo: HTMLImageElement) {
       gl.uniform4f(rect, left, top, width, height);
       gl.uniform1f(lift, amount);
       gl.uniform1i(material, type);
+      // The panes scroll beneath the fixed window controls. Clip their
+      // reflection to the same viewport as the scrolling DOM content.
+      if (type !== 0) {
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(0, 0, gl.drawingBufferWidth, Math.max(0, gl.drawingBufferHeight - Math.round(header * dpr)));
+      }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.disable(gl.SCISSOR_TEST);
     },
     dispose() {
       gl.deleteTexture(texture);
@@ -85,6 +92,7 @@ export function HomeGlass() {
     const image = new Image();
     image.src = "/fjord.webp";
     const host = canvas.parentElement!;
+    const scroll = host.querySelector<HTMLElement>(".home-scroll")!;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)");
     const opaque = matchMedia("(forced-colors: active), (prefers-reduced-transparency: reduce)");
     const panes = Array.from(host.querySelectorAll<HTMLElement>("[data-lens]"), (el) => ({
@@ -147,8 +155,9 @@ export function HomeGlass() {
       renderer.start(dpr, x, y);
       const stretch = Math.min(6, Math.abs(rowY.v) / 185);
       renderer.row(rowY.x, rowHeight + stretch - squeeze.x * 3, visible.x, -stretch - squeeze.x * 6);
+      const header = scroll.getBoundingClientRect().top;
       for (const pane of panes) {
-        renderer.lens(pane.type, pane.lift.x, pane.el.getBoundingClientRect(), dpr);
+        renderer.lens(pane.type, pane.lift.x, pane.el.getBoundingClientRect(), dpr, header);
       }
       if (!host.dataset.optics) host.dataset.optics = "ready";
     }
@@ -191,10 +200,12 @@ export function HomeGlass() {
       x = y = targetX = targetY = -500;
       schedule();
     }, options);
-    for (const event of ["pointerover", "pointerout", "pointerdown", "pointerup", "pointercancel", "focusin", "focusout", "keydown", "keyup", "scroll"]) {
+    for (const event of ["pointerover", "pointerout", "pointerdown", "pointerup", "pointercancel", "focusin", "focusout", "keydown", "keyup"]) {
       host.addEventListener(event, schedule, options);
     }
+    scroll.addEventListener("scroll", schedule, options);
     const resize = new ResizeObserver(schedule);
+    resize.observe(scroll);
     resize.observe(canvas);
     for (const { el } of panes) resize.observe(el);
     resize.observe(host.querySelector(".home-main")!);

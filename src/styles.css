@@ -1130,8 +1130,7 @@ a {
   display: flex;
   flex-direction: column;
   height: 100%;
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: hidden;
   --sky: #b7d3ed;
   --night: transparent;
   background: linear-gradient(var(--night), var(--night)),
@@ -1152,21 +1151,91 @@ a {
 
 .home-shell[data-optics] .home-optics { visibility: visible; }
 
-.home-header, .home-header-actions, .brand-inline, .brand-copy, .home-actions,
-.section-heading, .section-heading h2, .recent-card, .recent-main {
+/* Keep the caption independent of the width of either set of controls. */
+.home-header, .workspace-topbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  user-select: none;
+  cursor: default;
+}
+
+.window-leading, .window-trailing, .window-controls, .home-header-actions, .brand-inline,
+.home-actions, .section-heading, .section-heading h2, .recent-card, .recent-main {
   display: flex;
   align-items: center;
 }
 
+.window-leading, .window-trailing { min-width: 0; gap: 16px; }
+.window-trailing { justify-content: flex-end; }
+.window-controls { flex: none; margin-inline-start: -5px; }
+.window-light {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 32px;
+  padding: 0;
+  border-radius: 12px;
+  cursor: default;
+}
+.window-light > span {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: var(--signal);
+  backdrop-filter: var(--glass-orb);
+  box-shadow: inset 0 0 0 .7px #0002, inset 0 1px .6px #ffffff52, 0 .5px 1.5px #10263924;
+  transition: scale 340ms var(--spring), filter 200ms var(--ease);
+}
+.light-close { --signal: #ff5f57fa; color: #731518; }
+.light-minimize { --signal: #febc2efa; color: #784900; }
+.light-zoom { --signal: #27c840fa; color: #004909; }
+.window-light svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  opacity: 0;
+  scale: .68;
+  transition: opacity 130ms var(--ease), scale 260ms var(--spring);
+}
+.light-zoom svg { fill: currentColor; stroke: none; }
+.window-controls:is(:hover, :focus-within) svg { opacity: 1; scale: 1; }
+.window-light:focus-visible { outline-offset: 0; }
+.window-light[data-tactile]::after { content: none; }
+.window-light:active > span { filter: brightness(.85); }
+@media (prefers-reduced-motion: no-preference) {
+  .window-light:hover > span { scale: 1.06; }
+  .window-light:active > span { scale: .94; }
+}
+@media (forced-colors: active), (hover: none) {
+  .window-light svg { opacity: 1; scale: 1; }
+}
+@media (forced-colors: active) {
+  .window-light > span { border: 1px solid ButtonText; }
+  .window-light svg { color: ButtonText; }
+}
+
+.home-scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+}
+
 .home-header {
-  justify-content: space-between;
+  flex: none;
   gap: 16px;
   padding: 18px clamp(24px, 3vw, 52px);
 }
-
 :root[data-theme="dark"] .logo-mark { filter: invert(1); }
-.brand-inline { gap: 9px; }
-.brand-copy { gap: 14px; }
+.brand-inline { gap: 9px; white-space: nowrap; pointer-events: none; }
 .brand-name {
   font-family: var(--font-display);
   font-size: 21px;
@@ -1177,6 +1246,7 @@ a {
 .home-header { color: #101f31; }
 :root[data-theme="dark"] .home-header { color: #fff; }
 .brand-tagline {
+  margin-left: 5px;
   padding-left: 14px;
   border-left: 1px solid color-mix(in srgb, currentColor 34%, transparent);
   font-size: 12px;
@@ -1400,8 +1470,18 @@ a {
   .recent-section { width: 100%; }
 }
 
+@media (max-width: 860px) {
+  .brand-tagline { display: none; }
+}
+@media (max-width: 640px) {
+  .home-header-actions .button { font-size: 0; gap: 0; width: 32px; padding: 0; }
+  .home-header-actions .button svg { width: 17px; height: 17px; }
+}
+@media (max-width: 440px) {
+  .home-header .brand-name { display: none; }
+}
 @media (max-width: 610px) {
-  .brand-tagline, .recent-date { display: none; }
+  .recent-date { display: none; }
   .home-header { padding-inline: 15px; gap: 6px; }
   .recent-section { padding-inline: 21px; }
   .recent-main, .recent-card { gap: 9px; }
@@ -1493,7 +1573,6 @@ a {
 .workspace-topbar {
   position: relative;
   z-index: 10;
-  display: flex;
   flex: 0 0 58px;
   align-items: center;
   gap: 16px;
@@ -1504,6 +1583,20 @@ a {
   background: color-mix(in srgb, var(--surface) 34%, transparent);
 }
 
+.workspace-topbar .brand-inline { gap: 7px; }
+.workspace-topbar .brand-name { font-size: 17px; }
+.workspace-topbar .window-leading { gap: 12px; }
+.workspace-topbar .window-controls {
+  padding-inline-end: 12px;
+  position: relative;
+}
+.workspace-topbar .window-controls::after {
+  content: "";
+  position: absolute;
+  inset: 7px 0 7px auto;
+  width: 1px;
+  background: color-mix(in srgb, var(--text) 15%, transparent);
+}
 .topbar-project {
   display: flex;
   flex: 1 1 auto;
