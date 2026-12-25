@@ -321,6 +321,8 @@ mod tests {
 
     #[test]
     fn version_comparison_handles_tags_and_patch_versions() {
+        assert!(is_newer("v1.1.1", "1.1.0"));
+        assert!(!is_newer("v1.1.1", "1.1.1"));
         assert!(is_newer("0.4.0", "0.3.0"));
         assert!(is_newer("v1.0.0", "0.9.9"));
         assert!(!is_newer("0.3.0", "0.3.0"));
