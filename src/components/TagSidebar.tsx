@@ -4,7 +4,6 @@ import {
   AudioLines,
   Check,
   ChevronDown,
-  ChevronRight,
   Film,
   GripVertical,
   Image as ImageIcon,
@@ -414,12 +413,8 @@ export function TagSidebar() {
                   title={collapsed ? "展开标签组" : "收起标签组"}
                   onClick={() => setGroupCollapsed(group.id, !collapsed)}
                 >
-                  {collapsed ? (
-                    <ChevronRight size={14} aria-hidden="true" />
-                  ) : (
-                    <ChevronDown size={14} aria-hidden="true" />
-                  )}
-                  <h3>{group.name}</h3>
+                  <ChevronDown size={14} aria-hidden="true" />
+                  <h3 data-no-translate="">{group.name}</h3>
                   <span className="tag-group-count">{tags.length}</span>
                 </button>
                 <DropdownMenu.Root>

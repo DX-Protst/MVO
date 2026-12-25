@@ -1,23 +1,15 @@
 import type { Locale } from "../types";
-import { hasHan, translateUiText } from "./i18n";
+import { translateUiText } from "./i18n";
 
 const textSources = new WeakMap<Text, string>();
 const attributeSources = new WeakMap<Element, Map<string, string>>();
-const TRANSLATED_ATTRIBUTES = ["aria-label", "title", "placeholder", "alt"];
+const TRANSLATED_ATTRIBUTES = ["aria-label", "title", "placeholder", "alt", "aria-description", "aria-valuetext"];
 const SKIP_TEXT_SELECTOR =
-    "script, style, noscript, textarea, code, [data-no-translate], .tag-pill-name, .tag-row-name, .tag-group-heading h3, .tag-picker-option-name, .tag-picker-group-name, .mini-tag span, .asset-card-name, .asset-list-title, .filter-chip-text, .inspector-title h3, .inspector-title p, .overview-path, .overview-intro h3, .detail-path-row code, .timeline-clip-name, .timeline-photo-preview-meta strong, .timeline-remote-preview-name, .timeline-remote-preview-description p, .topbar-project-copy h1, .topbar-project-copy p, .recent-card h3, .recent-card p, .ai-result-title strong, .ai-suggestion-group-name span, .ai-tag-choice > span, .ai-error-panel li > span:first-child";
+    "script, style, noscript, textarea, code, [data-no-translate], .tag-pill-name, .tag-row-name, .tag-picker-option-name, .mini-tag span, .asset-card-name, .asset-list-title, .inspector-title h3, .overview-path, .overview-intro h3, .detail-path-row code, .timeline-clip-name, .timeline-photo-preview-meta strong, .timeline-remote-preview-name, .timeline-remote-preview-description p, .topbar-project-copy h1, .topbar-project-copy p, .recent-card h3, .recent-card p, .ai-result-title strong, .ai-tag-choice > span, .ai-error-panel li > span:first-child";
 
 let currentLocale: Locale = "zh-CN";
 let observer: MutationObserver | null = null;
 let switchingLocale = false;
-
-function translateExactOnly(value: string): string {
-  if (currentLocale === "zh-CN" || !hasHan(value)) return value;
-  const trimmed = value.trim();
-  const translated = translateUiText(trimmed, currentLocale);
-  if (translated === trimmed && hasHan(value)) return value;
-  return value.replace(trimmed, translated);
-}
 
 function processText(node: Text) {
   if (node.parentElement?.closest(SKIP_TEXT_SELECTOR)) return;
@@ -37,10 +29,9 @@ function processText(node: Text) {
 }
 
 function processAttribute(element: Element, name: string, value: string) {
-  // `<textarea>` contents are user data and must never be translated, but its
-  // placeholder is interface copy. Allow just that one attribute through.
-  const isTextareaPlaceholder = name === "placeholder" && element.tagName === "TEXTAREA";
-  if (element.closest(SKIP_TEXT_SELECTOR) && !isTextareaPlaceholder) return;
+  // Editable content is user data. Accessible labels, placeholders and
+  // tooltips still belong to the interface.
+  if (element.closest("[data-no-translate], code") && name !== "placeholder") return;
   let map = attributeSources.get(element);
   if (!map) {
     map = new Map();
@@ -50,11 +41,11 @@ function processAttribute(element: Element, name: string, value: string) {
   if (source === undefined) {
     source = value;
     map.set(name, source);
-  } else if (!switchingLocale && value !== translateExactOnly(source)) {
+  } else if (!switchingLocale && value !== translateUiText(source, currentLocale)) {
     source = value;
     map.set(name, source);
   }
-  const next = translateExactOnly(source);
+  const next = translateUiText(source, currentLocale);
   if (next !== value) element.setAttribute(name, next);
 }
 

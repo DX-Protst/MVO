@@ -68,11 +68,14 @@ await page.screenshot({ path: "artifacts/workspace-photo-hover-1440.png" });
 await page.mouse.move(20, 400);
 await expect(preview).toHaveCount(0);
 
-// Ctrl-click toggles timeline selections.
+// Anchor this test at the first mixed cluster (still, video and audio).
+// Unselected toolbar zoom follows the centre of the viewport.
+await firstPhoto.click();
+await expect(firstPhoto).toHaveAttribute("aria-pressed", "true");
 for (let i = 0; i < 5; i += 1) {
   await page.getByRole("button", { name: "放大时间轴" }).click();
 }
-await page.waitForTimeout(200);
+await expect(page.locator(".timeline-zoom")).toHaveText("3,200%");
 await page.evaluate(() => window.__JINGXU_STORE__.getState().clearSelection());
 await page.keyboard.down("Control");
 await page.locator(".timeline-clip.media-video").first().click();

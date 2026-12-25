@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { translateUiText } from "./i18n";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 
 import type {
@@ -150,7 +151,7 @@ const tauriApi: JingxuApi = {
     const selected = await openDialog({
       directory: true,
       multiple: false,
-      title,
+      title: translateUiText(title, document.documentElement.lang === "en-US" ? "en-US" : "zh-CN"),
     });
     return typeof selected === "string" ? selected : null;
   },

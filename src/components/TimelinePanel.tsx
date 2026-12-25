@@ -52,7 +52,8 @@ import { useRemoteStore } from "../remoteStore";
 import type { Asset } from "../types";
 import { TagPill } from "./Primitives";
 import { Thumbnail } from "./Thumbnail";
-import { layoutPins } from "../lib/timelinePins";
+import { ShortClips } from "./ShortClips";
+import { layoutPins, MIN_TARGET } from "../lib/timelinePins";
 import { TimelineReadout } from "./TimelineReadout";
 import { TimelineMedia } from "./TimelineMedia";
 import { useTimelineMotion } from "./useTimelineMotion";
@@ -263,8 +264,8 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
       if (hitEnd < horizontalStart || hitStart > horizontalEnd) continue;
       result.push({ asset, x, width, lane, viewStart: horizontalStart, viewEnd: horizontalEnd });
     }
-    return layoutPins(result, totalContentWidth);
-  }, [domain, eligible, laneCount, msPerPixel, scroll, viewport, visibleIds, totalContentWidth]);
+    return layoutPins(result);
+  }, [domain, eligible, laneCount, msPerPixel, scroll, viewport, visibleIds]);
 
   const visibleLaneIndices = useMemo(() => {
     if (laneCount === 0) return [];
@@ -292,20 +293,56 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
     return () => observer.disconnect();
   }, [domain]);
 
+  // Store the time offset, not a rounded scrollLeft. Repeatedly multiplying
+  // even half a pixel of scroll rounding loses whole clips at deep zoom.
+  const anchor = useRef<{ offsetMs: number; x: number; pointer: number | null } | null>(null);
+  const expectedLeft = useRef(0);
+  useLayoutEffect(() => {
+    anchor.current = null;
+    cancel();
+  }, [cancel, domain, viewWidth, selectedSet, visibleIds]);
+
   const zoomAt = useCallback(
-    (nextZoom: number, localX: number, animate = true) => {
+    (nextZoom: number, pointer: number | null, animate = true, hit?: string) => {
       const element = scrollRef.current;
       if (!element || !domain) return;
-      const bounded = clampZoom(nextZoom, maxZoom);
       const origin = TIMELINE_LABEL_WIDTH + TIMELINE_EDGE_PADDING_PX;
-      const distance = element.scrollLeft + localX - origin;
+      const bounded = clampZoom(nextZoom, maxZoom);
       const span = (domain.endMs - domain.startMs) / baseMsPerPixel;
-      // Interpolate ratios in log space. Resolve the virtualized slice and
-      // its scroll offset together so the anchor never jumps a frame.
+      const previous = anchor.current;
+      if (!previous || Math.abs(element.scrollLeft - expectedLeft.current) > 1 ||
+        (pointer === null ? previous.pointer !== null :
+          previous.pointer === null || Math.abs(previous.pointer - pointer) > 1)) {
+        const center = pointer ?? (TIMELINE_LABEL_WIDTH + viewWidth) / 2;
+        let x = center;
+        let best = Infinity;
+        // Prefer an on-screen selection, then the nearest visible clip.
+        // Wheel zoom follows the cursor, snapping only on sub-pixel targets.
+        for (const { asset, x: start, width, lane } of visibleClips) {
+          if (pointer !== null && asset.id !== hit) continue;
+          const top = RULER_HEIGHT + timelineRowTop(lane) - element.scrollTop;
+          if (top + TIMELINE_ROW_HEIGHT <= RULER_HEIGHT || top >= element.clientHeight) continue;
+          const left = start - element.scrollLeft;
+          const low = Math.max(left, TIMELINE_LABEL_WIDTH + 2);
+          const high = Math.min(left + width, viewWidth - 2);
+          if (high < low) continue;
+          const midpoint = pointer !== null && width >= 8 && pointer >= low && pointer <= high
+            ? pointer : (low + high) / 2;
+          const distance = Math.abs(midpoint - center) - (selectedSet.has(asset.id) ? viewWidth : 0);
+          if (distance < best) {
+            best = distance;
+            x = midpoint;
+          }
+        }
+        anchor.current = { offsetMs: (element.scrollLeft + x - origin) * msPerPixel, x, pointer };
+      }
+      const { x, offsetMs } = anchor.current!;
       const apply = (t: number) => {
         const value = t === 1 ? bounded : effectiveZoom * (bounded / effectiveZoom) ** t;
         const limit = Math.max(0, origin + TIMELINE_EDGE_PADDING_PX + span * value - viewWidth);
-        const left = clampScrollLeft(origin + distance * value / effectiveZoom - localX, limit);
+        const left = clampScrollLeft(origin + offsetMs * value / baseMsPerPixel - x, limit);
+        cancelAnimationFrame(scrollFrameRef.current);
+        scrollFrameRef.current = 0;
         pendingLeft.current = left;
         setZoom(value);
         setScroll(prev => ({ ...prev, left }));
@@ -315,16 +352,16 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
         apply(1);
       } else run("zoom", bounded, apply);
     },
-    [baseMsPerPixel, cancel, domain, effectiveZoom, maxZoom, run, viewWidth],
+    [baseMsPerPixel, cancel, domain, effectiveZoom, maxZoom, msPerPixel, run, selectedSet, viewWidth, visibleClips],
   );
 
   useLayoutEffect(() => {
-    if (pendingLeft.current === null || !scrollRef.current) return;
-    scrollRef.current.scrollLeft = pendingLeft.current;
+    const element = scrollRef.current;
+    if (pendingLeft.current === null || !element) return;
+    element.scrollLeft = pendingLeft.current;
+    expectedLeft.current = element.scrollLeft;
     pendingLeft.current = null;
   });
-
-  useEffect(() => cancel, [cancel, domain, viewWidth]);
 
   useEffect(() => {
     const element = scrollRef.current;
@@ -341,8 +378,25 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
           TIMELINE_LABEL_WIDTH + 6,
           Math.min(element.clientWidth - 6, event.clientX - rect.left),
         );
-        const factor = event.deltaY < 0 ? 1.35 : 1 / 1.35;
-        zoomAt((zoomGoal.current ?? effectiveZoom) * factor, localX);
+        const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewWidth : 1);
+        const factor = Math.exp(Math.max(-.36, Math.min(.36, -pixels * .003)));
+        const target = event.target as Element;
+        const hit = target.closest<HTMLElement>("[data-asset-id]");
+        // In a dense group the pointer may land in the gap between two
+        // hairlines. Use the nearer timestamp instead of magnifying the gap.
+        let hitId = hit?.dataset.assetId;
+        if (!hitId && target.matches(".timeline-hit")) {
+          let closest = Infinity;
+          for (const bar of target.querySelectorAll<HTMLElement>(".timeline-clip")) {
+            const box = bar.getBoundingClientRect();
+            const delta = Math.abs(box.left + box.width / 2 - event.clientX);
+            if (delta < closest) {
+              closest = delta;
+              hitId = bar.dataset.assetId;
+            }
+          }
+        }
+        zoomAt((zoomGoal.current ?? effectiveZoom) * factor, localX, true, hitId);
         return;
       }
       // Touchpads send horizontal gestures as deltaX. Shift+wheel is the
@@ -374,7 +428,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
     };
     element.addEventListener("wheel", handleWheel, { passive: false });
     return () => element.removeEventListener("wheel", handleWheel);
-  }, [cancel, domain, effectiveZoom, zoomAt, zoomGoal]);
+  }, [cancel, domain, effectiveZoom, viewWidth, zoomAt, zoomGoal]);
 
   useEffect(() => {
     if (!dragging) return;
@@ -424,56 +478,8 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
     }
   };
 
-  const zoomTo = (nextZoom: number, animate = true) => {
-    const element = scrollRef.current;
-    if (!element || !domain) return;
-    const defaultAnchor =
-      TIMELINE_LABEL_WIDTH + (element.clientWidth - TIMELINE_LABEL_WIDTH) / 2;
-    const minLocal = TIMELINE_LABEL_WIDTH + TIMELINE_EDGE_PADDING_PX;
-    const maxLocal = element.clientWidth - 8;
-    const currentMsPerPixel = baseMsPerPixel / effectiveZoom;
-    const viewStartMs =
-      domain.startMs +
-      (element.scrollLeft + minLocal - TIMELINE_LABEL_WIDTH - TIMELINE_EDGE_PADDING_PX) *
-        currentMsPerPixel;
-    const viewEndMs =
-      domain.startMs +
-      (element.scrollLeft + maxLocal - TIMELINE_LABEL_WIDTH - TIMELINE_EDGE_PADDING_PX) *
-        currentMsPerPixel;
-    const visible = eligible.filter((asset) => {
-      if (!visibleIds.has(asset.id) || asset.captureTimeMs === null) return false;
-      const duration = asset.mediaType === "photo" ? 0 : asset.durationMs;
-      if (duration === null) return false;
-      return (
-        asset.captureTimeMs + duration >= viewStartMs &&
-        asset.captureTimeMs <= viewEndMs
-      );
-    });
-    const selected =
-      selectedIds.length === 1
-        ? visible.find((asset) => asset.id === selectedIds[0])
-        : undefined;
-    const target = selected ?? visible[0];
-    let anchor = defaultAnchor;
-    if (target && target.captureTimeMs !== null) {
-      const targetDuration =
-        target.mediaType === "photo" ? 0 : target.durationMs;
-      if (targetDuration === null) {
-        zoomAt(nextZoom, anchor, animate);
-        return;
-      }
-      const anchorTime = target.captureTimeMs + targetDuration / 2;
-      const contentX =
-        TIMELINE_LABEL_WIDTH +
-        TIMELINE_EDGE_PADDING_PX +
-        (anchorTime - domain.startMs) / currentMsPerPixel;
-      const localX = contentX - element.scrollLeft;
-      if (localX >= minLocal && localX <= maxLocal) anchor = localX;
-    }
-    zoomAt(nextZoom, anchor, animate);
-  };
-
-  const fitAll = () => zoomAt(1, TIMELINE_LABEL_WIDTH + (viewWidth - TIMELINE_LABEL_WIDTH) / 2);
+  const zoomTo = (nextZoom: number, animate = true) => zoomAt(nextZoom, null, animate);
+  const fitAll = () => zoomTo(1);
 
   const handleScroll = () => {
     if (scrollFrameRef.current) return;
@@ -483,6 +489,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
       if (!element) return;
       const left = element.scrollLeft;
       const top = element.scrollTop;
+      if (Math.abs(left - expectedLeft.current) > 1) anchor.current = null;
       setScroll((previous) =>
         previous.left === left && previous.top === top ? previous : { left, top },
       );
@@ -632,7 +639,8 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
 
   const beginMarquee = (event: PointerEvent<HTMLDivElement>) => {
     cancel();
-    if (!(event.ctrlKey || event.metaKey) || event.button !== 0 || event.altKey) return;
+    if (!(event.ctrlKey || event.metaKey) || event.button !== 0 || event.altKey ||
+        !event.currentTarget.contains(event.target as Node)) return;
     const element = scrollRef.current;
     if (!element || !domain) return;
     const rect = element.getBoundingClientRect();
@@ -1057,7 +1065,21 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                 {cursor !== null && (
                   <span className="timeline-cursor" aria-hidden="true" style={{ left: cursor }} />
                 )}
+                <ShortClips
+                  pins={visibleClips.filter(pin => !pin.asset.remote)}
+                  selected={selectedSet}
+                  marked={marquee?.hits}
+                  preview={showPreviewAt}
+                  hide={() => setPreview(null)}
+                  open={id => void openAsset(id)}
+                  choose={(id, toggle) => {
+                    if (Date.now() < suppressSelectUntilRef.current) return;
+                    if (toggle) toggleSelection(id);
+                    else selectFromTimeline(id);
+                  }}
+                />
                 {visibleClips.map(({ asset, x, width, lane, viewStart, viewEnd, left, size, compact }) => {
+                  if (!asset.remote && size < MIN_TARGET) return null;
                   const selected = selectedSet.has(asset.id);
                   const time = asset.captureTimeMs as number;
                   const isPhoto = asset.mediaType === "photo";
@@ -1077,7 +1099,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                   // Only the labels are DOM nodes (and only for the slice of the
                   // clip that is on screen); the tick bars are two repeating
                   // gradients so a wide clip costs the same as a narrow one.
-                  const ruler = isPhoto
+                  const ruler = isPhoto || compact
                     ? null
                     : clipRuler(
                         asset.durationMs as number,
@@ -1116,6 +1138,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                     isPhoto ? "timeline-photo-marker" : "timeline-clip",
                     `media-${asset.mediaType}`,
                     compact && "is-compact",
+                    !isPhoto && width < 1 && "is-subpixel",
                     !compact && width <= 1600 && "is-strip",
                     asset.remote && "is-remote",
                     asset.isFavorite && "is-favorite",
@@ -1128,7 +1151,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                   } as CSSProperties;
                   const content = (
                     <span className="clip-body">
-                      {size >= 12 && (
+                      {(isPhoto || !compact) && (
                         <TimelineMedia asset={asset} workspaceId={snapshot?.workspace.id ?? ""} compact={compact} />
                       )}
                       {width >= 94 && (

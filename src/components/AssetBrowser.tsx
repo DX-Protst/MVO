@@ -271,7 +271,7 @@ function AssetListRow({
                 <MediaKindIcon mediaType={asset.mediaType} size={11} />
                 {mediaTypeLabel(asset.mediaType)}
               </span>
-              {asset.folder || "工作区根目录"}
+              {asset.folder ? <span data-no-translate="">{asset.folder}</span> : "工作区根目录"}
               {asset.status !== "ready" ? (
                 <em className={`inline-status status-${asset.status}`}>{statusLabel(asset.status)}</em>
               ) : null}
@@ -465,7 +465,7 @@ function FilterChips() {
             onClick={() => setQuery("")}
           >
             <Search size={12} aria-hidden="true" />
-            <span className="filter-chip-text">“{filters.query.trim()}”</span>
+            <span className="filter-chip-text" data-no-translate="">“{filters.query.trim()}”</span>
             <X size={12} aria-hidden="true" />
           </button>
         ) : null}
@@ -485,7 +485,7 @@ function FilterChips() {
                 style={{ backgroundColor: tag.color }}
                 aria-hidden="true"
               />
-              <span className="filter-chip-text">{tag.name}</span>
+              <span className="filter-chip-text" data-no-translate="">{tag.name}</span>
               <X size={12} aria-hidden="true" />
             </button>
           );

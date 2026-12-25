@@ -440,7 +440,8 @@ export function AiSettingsDialog() {
         }
       >
         <div className="ai-settings-form form-stack">
-          <div className="ai-mode-switch" role="radiogroup" aria-label="AI 运行方式">
+          <div className="ai-mode-switch" data-glass-host="" role="radiogroup" aria-label="AI 运行方式">
+            <GlassLens value={form.mode} />
             {(["local", "cloud"] as const).map((mode) => {
               const selected = form.mode === mode;
               const Icon = mode === "local" ? HardDrive : Cloud;
@@ -458,7 +459,7 @@ export function AiSettingsDialog() {
                     <strong>{mode === "local" ? "本地 AI" : "云端 AI"}</strong>
                     <small>{mode === "local" ? "模型和数据留在本机，可离线使用。" : "使用 API Key 连接提供方，上传分析所需的帧或音频。"}</small>
                   </span>
-                  {selected ? <Check size={16} aria-hidden="true" /> : null}
+                  {selected && <span data-glass-highlight="" aria-hidden="true" />}
                 </button>
               );
             })}

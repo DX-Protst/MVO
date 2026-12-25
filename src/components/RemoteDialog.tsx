@@ -1,3 +1,4 @@
+import { GlassLens } from "../vendor/liquid-glass/glass-lens";
 import {
   Check,
   Cloud,
@@ -80,7 +81,8 @@ export function RemoteDialog() {
       }
     >
       <div className="remote-dialog-body form-stack">
-        <div className="ai-mode-switch" role="radiogroup" aria-label="远程工作区角色">
+        <div className="ai-mode-switch" data-glass-host="" role="radiogroup" aria-label="远程工作区角色">
+          <GlassLens value={mode} />
           <button
             type="button"
             role="radio"
@@ -93,7 +95,7 @@ export function RemoteDialog() {
               <strong>作为服务端</strong>
               <small>同意客户端连接并分享当前工作区的素材信息。</small>
             </span>
-            {mode === "server" ? <Check size={16} aria-hidden="true" /> : null}
+            {mode === "server" && <span data-glass-highlight="" aria-hidden="true" />}
           </button>
           <button
             type="button"
@@ -107,7 +109,7 @@ export function RemoteDialog() {
               <strong>作为客户端</strong>
               <small>输入服务端的 IP 和端口，经服务端同意后同步信息。</small>
             </span>
-            {mode === "client" ? <Check size={16} aria-hidden="true" /> : null}
+            {mode === "client" && <span data-glass-highlight="" aria-hidden="true" />}
           </button>
         </div>
 
