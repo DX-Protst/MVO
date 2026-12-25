@@ -36,7 +36,9 @@ await page.locator(".asset-card-main").first().click();
 await page.waitForTimeout(200);
 violations += await audit("workspace-selected-light");
 await page.getByRole("button", { name: "添加标签", exact: true }).click();
-await page.waitForTimeout(150);
+await page.locator(".tag-picker-footnote").waitFor();
+await page.locator(".tag-picker-content").evaluate(el =>
+  Promise.all(el.getAnimations().map(animation => animation.finished)));
 violations += await audit("tag-picker-open");
 await page.keyboard.press("Escape");
 await page.getByRole("button", { name: "打开设置" }).click();

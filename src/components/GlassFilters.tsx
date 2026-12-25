@@ -1,3 +1,4 @@
+import { attachOptics } from "./liveOptics";
 import { useEffect, useRef, useState } from "react";
 
 // Dimensions in logical pixels. The displacement map stretches to the live
@@ -21,7 +22,7 @@ type Profile = keyof typeof profiles;
 // surface height for the lighting pass. A flat center keeps text legible.
 function surface([width, height, radius, bevel]: number[]) {
   const canvas = document.createElement("canvas");
-  const density = height < 40 ? 3 : 1;
+  const density = height < 48 ? 2 : 1;
   const w = canvas.width = width * density;
   const h = canvas.height = height * density;
   const ctx = canvas.getContext("2d");
@@ -31,6 +32,13 @@ function surface([width, height, radius, bevel]: number[]) {
     const dy = (y + .5) / density - height / 2;
     for (let x = 0; x < w; x++) {
       const dx = (x + .5) / density - width / 2;
+      // The flat interior has zero slope. Skip trigonometry on large panels.
+      if (Math.abs(dx) < width / 2 - radius - bevel && Math.abs(dy) < height / 2 - bevel) {
+        const i = (y * w + x) * 4;
+        data.data[i] = data.data[i + 1] = 128;
+        data.data[i + 3] = 255;
+        continue;
+      }
       const qx = Math.abs(dx) - width / 2 + radius;
       const qy = Math.abs(dy) - height / 2 + radius;
       const corner = Math.hypot(Math.max(qx, 0), Math.max(qy, 0));
@@ -84,7 +92,11 @@ function useGlassLight() {
       ) : null;
       const name = node?.dataset.light ?? (node?.matches(".icon-button") ? "round"
         : node?.matches(".menu-content, .popover-content, .toast") ? "panel" : "control");
-      const light = node && lights.get("light-" + name);
+      const panel = node?.closest<HTMLElement>('[data-optic="panel"], [data-optic="bar"]');
+      const own = panel?.style.getPropertyValue("--optic").match(/optic-\d+/)?.[0];
+      const light = node && (own && node === panel
+        ? root.current?.querySelector("#" + own + " feDistantLight")
+        : lights.get("light-" + name));
       if (!node || !light) {
         if (active) clear();
         return;
@@ -112,6 +124,11 @@ function useGlassLight() {
 
 export function GlassFilters() {
   const root = useGlassLight();
+  useEffect(() => {
+    if (!root.current || !CSS.supports("backdrop-filter", 'url("#glass-control")') ||
+        CSS.supports("-webkit-touch-callout", "none")) return;
+    return attachOptics(root.current, surface);
+  }, [root]);
   const [maps] = useState(() => (Object.keys(profiles) as Profile[]).map(name => ({
     name, url: surface(profiles[name]), bevel: profiles[name][3], thickness: profiles[name][4],
   })));
@@ -137,6 +154,18 @@ export function GlassFilters() {
                 <feColorMatrix in="shortWave" result="blue" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" />
                 <feBlend in="red" in2="green" mode="screen" result="rg" />
                 <feBlend in="rg" in2="blue" mode="screen" result="refracted" />
+              </>
+            )}
+            {/* Blur the interior, keeping the steep rim in focus so it can
+                bend actual details from behind the panel. */}
+            {name === "panel" && (
+              <>
+                <feGaussianBlur in="SourceGraphic" stdDeviation="11" edgeMode="duplicate" result="frost" />
+                <feComponentTransfer in="surface" result="depthMask">
+                  <feFuncA type="gamma" amplitude="1" exponent="6" offset="0" />
+                </feComponentTransfer>
+                <feComposite in="frost" in2="depthMask" operator="in" result="interior" />
+                <feComposite in="interior" in2="refracted" operator="over" result="refracted" />
               </>
             )}
             <feSpecularLighting in="surface" surfaceScale={bevel * 1.3} specularConstant=".55"

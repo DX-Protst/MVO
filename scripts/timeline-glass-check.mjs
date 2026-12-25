@@ -14,7 +14,7 @@ try {
   await page.locator(".recent-main").first().click();
   const photo = page.locator(".timeline-photo-marker").first();
   await expect(photo.locator("img")).toBeVisible();
-  await expect(page.locator(".timeline-clip.media-video img").first()).toBeVisible();
+  await expect(page.locator(".timeline-clip.is-compact .timeline-media")).toHaveCount(0);
   await page.keyboard.press("Tab");
   await photo.focus();
   await expect(page.getByRole("tooltip")).toBeVisible();

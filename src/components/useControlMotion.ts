@@ -1,16 +1,18 @@
+import { illuminate } from "./liveOptics";
 import { useEffect } from "react";
 import { stepSpring } from "../vendor/liquid-glass/engine";
 
-const selector = 'button, [role="button"], [role="menuitem"], [role="menuitemcheckbox"], summary';
+const selector = 'button, a[href], .tag-row, .tag-group-heading, [role="menuitemradio"], [role="button"], [role="menuitem"], [role="menuitemcheckbox"], summary';
 const still = () => ({ x: 0, v: 0 });
 const hoverSpring = { omega: 23, zeta: .73 };
 const pressSpring = { omega: 39, zeta: .59 };
 
 function control(target: EventTarget | null) {
   const el = target instanceof Element ? target.closest<HTMLElement>(selector) : null;
+  // The row and its actions share one optical boundary and one spring.
   // The segmented lens already handles the entire gesture, including drags.
-  if (!el || el.matches(':disabled, [aria-disabled="true"], [data-disabled], .segmented > button')) return;
-  return el;
+  if (!el || el.matches(':disabled, [aria-disabled="true"], [data-disabled], [data-glass-host] > button')) return;
+  return el.closest<HTMLElement>(".tag-row, .tag-group-heading") ?? el;
 }
 
 function feedback(el: HTMLElement) {
@@ -21,11 +23,12 @@ function feedback(el: HTMLElement) {
   const weight = fixed ? 0 : Math.min(1, 50 / Math.max(1, width, height));
   el.dataset.tactile = weight ? "spring" : "light";
   return { hover: still(), press: still(), weight, held: false, over: false,
-    started: -Infinity, extent: Math.hypot(width, height) };
+    started: -Infinity, x: .5, y: .5 };
 }
 
-const cssKeys = ["--touch-x", "--touch-y", "--touch-scale", "--touch-light", "--wave", "--wave-alpha"];
+const cssKeys = ["--touch-scale", "--touch-light"];
 function reset(el: HTMLElement) {
+  illuminate(el, 0, .5, .5);
   delete el.dataset.tactile;
   cssKeys.forEach(key => el.style.removeProperty(key));
 }
@@ -51,12 +54,12 @@ export function useControlMotion() {
       const dt = Math.max(.001, Math.min(.04, (time - last) / 1000));
       last = time;
       for (const [el, state] of states) {
-        const { hover, press, weight, started, extent } = state;
+        const { hover, press, weight, started } = state;
         const age = Math.max(0, time - started);
         const pushing = state.held || age < 75;
         const moving = stepSpring(hover, Number(state.over), hoverSpring, dt);
         const pressing = stepSpring(press, Number(pushing), pressSpring, dt);
-        if (!el.isConnected || el.matches(":disabled, [data-disabled]") || (!moving && !pressing && !pushing && !state.over && age >= 480)) {
+        if (!el.isConnected || el.matches(":disabled, [data-disabled]") || (!moving && !pressing && !pushing && !state.over)) {
           reset(el);
           states.delete(el);
           continue;
@@ -68,10 +71,8 @@ export function useControlMotion() {
           const y = x - weight * press.v * .0019;
           el.style.setProperty("--touch-scale", x.toFixed(4) + " " + y.toFixed(4));
         }
-        const decay = Math.max(0, 1 - age / 480);
-        el.style.setProperty("--wave", (extent * (1 - decay ** 3)).toFixed(1) + "px");
-        el.style.setProperty("--wave-alpha", (.33 * decay ** 1.6).toFixed(3));
-        if (moving || pressing || decay) wake();
+        illuminate(el, level, state.x, state.y);
+        if (moving || pressing || age < 75) wake();
       }
       if (range) {
         const moving = stepSpring(speed, 0, { omega: 20, zeta: .78 }, dt);
@@ -96,8 +97,9 @@ export function useControlMotion() {
     }
     function point(el: HTMLElement, event?: PointerEvent) {
       const box = el.getBoundingClientRect();
-      el.style.setProperty("--touch-x", (event ? event.clientX - box.left : box.width / 2) + "px");
-      el.style.setProperty("--touch-y", (event ? event.clientY - box.top : box.height / 2) + "px");
+      const state = get(el);
+      state.x = event && box.width ? (event.clientX - box.left) / box.width : .5;
+      state.y = event && box.height ? (event.clientY - box.top) / box.height : .5;
     }
     function press(el: HTMLElement, event?: PointerEvent) {
       const state = get(el);
@@ -125,7 +127,7 @@ export function useControlMotion() {
       point(el, event);
     }, opts);
     document.addEventListener("pointerout", event => {
-      const el = event.target instanceof Element ? event.target.closest<HTMLElement>(selector) : null;
+      const el = control(event.target);
       const state = el && states.get(el);
       if (state && el !== control(event.relatedTarget)) {
         state.over = false;

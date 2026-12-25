@@ -146,13 +146,13 @@ function TagPicker({ label, assignedEverywhere, onAdd, tagBusy }: TagPickerProps
                 还没有标签。请先从左侧标签栏创建一个标签。
               </p>
             ) : !hasResults ? (
-              <p className="tag-picker-empty">没有匹配“{query.trim()}”的标签。</p>
+              <p className="tag-picker-empty">{`没有匹配“${query.trim()}”的标签。`}</p>
             ) : (
               <>
                 {groups.map((group) =>
                   group.tags.length > 0 ? (
                     <div className="tag-picker-group" key={group.id}>
-                      <span className="tag-picker-group-name">{group.name}</span>
+                      <span className="tag-picker-group-name" data-no-translate="">{group.name}</span>
                       {group.tags.map(renderOption)}
                     </div>
                   ) : null,
@@ -340,7 +340,7 @@ function SingleInspector({ asset }: { asset: Asset }) {
       </div>
       <div className="inspector-title">
         <h3>{asset.name}</h3>
-        <p>{asset.folder || "工作区根目录"}</p>
+        <p>{asset.folder ? <span data-no-translate="">{asset.folder}</span> : "工作区根目录"}</p>
       </div>
       {renaming ? (
         <form
@@ -684,7 +684,7 @@ function MultiInspector({ assets }: { assets: Asset[] }) {
           {assets.slice(0, 4).map((asset) => (
             <span key={asset.id}>{asset.name}</span>
           ))}
-          {assets.length > 4 ? <em>等 {assets.length} 条</em> : null}
+          {assets.length > 4 ? <em>{`等 ${assets.length} 条`}</em> : null}
         </div>
       ) : null}
       <section className="inspector-section" aria-labelledby="batch-tags-heading">

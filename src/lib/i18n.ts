@@ -1,3 +1,4 @@
+import { nativeDiagnostic, nativeMessages } from "./nativeMessages";
 import type { Locale } from "../types";
 
 type Rule = {
@@ -314,7 +315,7 @@ const extraDynamicRules: Rule[] = [
   { pattern: /^素材排序方式：(.+)$/, replacement: (m) => `Sort media: ${translateUiText(m[1], "en-US")}` },
   { pattern: /^当前可视时间范围：(.+) 至 (.+)$/, replacement: "Visible time range: $1 to $2" },
   { pattern: /^时间轴缩放 (.+)$/, replacement: "Timeline zoom $1" },
-  { pattern: /^照片，(.+)，拍摄于 (.+)，标签：(.+?)(，已收藏)?$/, replacement: (m) => `Photo · ${m[1]} · captured ${m[2]} · tags: ${m[3]}${m[4] ? " · favorite" : ""}` },
+  { pattern: /^照片，(.+)，拍摄于 (.+)，标签：(.+?)(，已收藏)?$/, replacement: (m) => `Photo · ${m[1]} · captured ${m[2]} · tags: ${m[3] === "未标注" ? "Untagged" : m[3]}${m[4] ? " · favorite" : ""}` },
   { pattern: /^(视频|音频)，轨道 (\d+)，(.+)，开始于 (.+)，时长 (.+?)(，已收藏)?$/, replacement: (m) => `${m[1] === "视频" ? "Video" : "Audio"} · lane ${m[2]} · ${m[3]} · starts ${m[4]} · duration ${m[5]}${m[6] ? " · favorite" : ""}` },
   { pattern: /^已收藏「(.+)」。$/, replacement: "Added “$1” to favorites." },
   { pattern: /^已取消收藏「(.+)」。$/, replacement: "Removed “$1” from favorites." },
@@ -617,7 +618,7 @@ Object.assign(exact, {
   "正在安装更新并重启 MVO…": "Installing update and restarting MVO…",
   "正在更新…": "Updating…",
   "更新进度": "Update progress",
-  "联系我：": "Contact:",
+  "联系我：": "Contact: ",
   "作者": "Author",
   "开发者 · 欢迎交流反馈": "Developer · feedback welcome",
   "作者社交链接": "Author social links",
@@ -733,9 +734,51 @@ extraDynamicRules.push(
   { pattern: /^服务端工作区：(.+) · (上次同步 .+|尚未同步)$/, replacement: (m) => `Host workspace: ${m[1]} · ${translateUiText(m[2], "en-US")}` }
 );
 
-const exactKeyed = Object.entries(exact).sort((a, b) => b[0].length - a[0].length) as [string, string][];
+Object.assign(exact, nativeMessages, {
+  "已清除保存的 API Key": "Saved API key removed",
+  "发现新版本": "Update available",
+  "已完成": "Completed",
+  "失败": "Failed",
+  "AI 运行方式": "AI processing mode",
+  "约 3.1 GB": "Approx. 3.1 GB",
+  "约 205 MB": "Approx. 205 MB",
+  "例如 gemini-2.5-flash": "e.g. gemini-2.5-flash",
+  "当前表单有新修改尚未保存。丢弃后这些修改将无法恢复。": "Your unsaved changes will be lost if you discard them.",
+  "丢弃修改": "Discard changes",
+  "选择": "Select",
+  "工作区根目录": "Workspace root",
+  "移除未标注筛选": "Remove untagged filter",
+  "移除收藏筛选": "Remove favorites filter",
+  "正在整理素材，请稍后再重命名": "Wait for the scan to finish before renaming.",
+  "这个素材当前不可用": "This item is unavailable.",
+  "远程工作区角色": "Remote workspace role",
+  "正在同步…": "Syncing…",
+  "立即同步": "Sync now",
+  "等待服务端回复…": "Waiting for the host…",
+  "申请合并本机信息": "Request a merge of local metadata",
+  "断开": "Disconnect",
+  "版本": "Version",
+  "· 作者 GodWen · 社交链接与版本更新。": "· By GodWen · Links and updates.",
+  "已有工作区": "Existing workspace",
+  "重新定位": "Locate",
+  "发生了未预期的错误。": "An unexpected error occurred.",
+  "关闭素材详情栏": "Close media details",
+});
 
 const dynamicRules: Rule[] = [
+  { pattern: /^选择重叠的素材 (\d+)$/, replacement: "Choose from $1 nearby clips" },
+  { pattern: /^移除标签筛选 (.+)$/, replacement: "Remove tag filter $1" },
+  { pattern: /^移除类型筛选 (.+)$/, replacement: m => "Remove type filter " + translateUiText(m[1], "en-US") },
+  { pattern: /^取消筛选：(.+) (\d+)$/, replacement: "Remove tag filter: $1 ($2)" },
+  { pattern: /^没有匹配“(.*)”的标签。$/, replacement: "No tags match “$1”." },
+  { pattern: /^等 (\d+) 条$/, replacement: "$1 items total" },
+  { pattern: /^(\d+) 像素$/, replacement: "$1 pixels" },
+  { pattern: /^(\d+) 秒$/, replacement: "$1s" },
+  { pattern: /^(\d+) 分 (\d+) 秒$/, replacement: "$1m $2s" },
+  { pattern: /^(\d+) 分钟$/, replacement: "$1m" },
+  { pattern: /^(\d+) 小时 (\d+) 分$/, replacement: "$1h $2m" },
+  { pattern: /^远程（(.+?)）(.+?)(?:，描述：(.*))?$/, replacement: m =>
+    "Remote (" + m[1] + ") " + translateUiText(m[2], "en-US") + (m[3] ? " · Description: " + m[3] : "") },
   { pattern: /^(\d{4})年(\d{2})月(\d{2})日$/, replacement: (m) => `${months[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` },
   { pattern: /^(\d{2})月(\d{2})日 (\d{2}:\d{2})$/, replacement: (m) => `${months[Number(m[1]) - 1]} ${Number(m[2])}, ${m[3]}` },
   { pattern: /^(\d{2})月(\d{2})日$/, replacement: (m) => `${months[Number(m[1]) - 1]} ${Number(m[2])}` },
@@ -765,9 +808,7 @@ export function translateUiText(input: string, locale: Locale): string {
   const end = input.length - trailing.length;
   const core = input.slice(start, end).replace(punctuation, " ").trim();
   if (!core) return input;
-  for (const [source, translation] of exactKeyed) {
-    if (source === core) return `${leading}${translation}${trailing}`;
-  }
+  if (Object.hasOwn(exact, core)) return leading + exact[core] + trailing;
   for (const rule of dynamicRules) {
     if (rule.pattern.test(core)) {
       const match = core.match(rule.pattern);
@@ -776,7 +817,6 @@ export function translateUiText(input: string, locale: Locale): string {
       return `${leading}${replacement}${trailing}`;
     }
   }
-  // Translate tiny standalone fragments that appear next to interpolated values.
-  if (/^[\u3400-\u9fff]+$/.test(core) && exact[core]) return `${leading}${exact[core]}${trailing}`;
-  return input;
+  const diagnostic = nativeDiagnostic(core);
+  return diagnostic ? leading + diagnostic + trailing : input;
 }

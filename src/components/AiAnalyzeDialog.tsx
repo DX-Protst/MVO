@@ -583,7 +583,7 @@ function ReviewResultCard({
             return (
               <div className="ai-suggestion-group" key={group.name}>
                 <div className="ai-suggestion-group-name">
-                  <span>{group.name}</span>
+                  <span data-no-translate={group.tags.some(tag => tag.groupName) ? "" : undefined}>{group.name}</span>
                   {newGroup ? <em>新建标签组</em> : null}
                 </div>
                 <div className="ai-suggestion-tags" role="group" aria-label={`${group.name} 建议标签`}>

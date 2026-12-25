@@ -1,25 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { layoutPins } from "./timelinePins";
-import { TIMELINE_LABEL_WIDTH } from "./timelineMath";
+import { layoutPins, smallTargets } from "./timelinePins";
+import { CLIP_TICK_MIN_WIDTH_PX } from "./timelineMath";
 
-describe("timeline overview", () => {
-  it("keeps timestamps and input order while separating dense captures by lane", () => {
-    const clips = [150, 151, 148, 149, 145].map((x, id) => ({ x, lane: 1, width: 0, id }));
-    const result = layoutPins([...clips, { x: 151, lane: 0, width: 55, id: 6 }], 480);
-    expect(result.slice(0, 5).map(({ x }) => x)).toEqual(clips.map(c => c.x));
-    expect(result[5]).toMatchObject({ left: 151, size: 55, compact: false });
-    const pins = result.slice(0, 5).sort((a, b) => a.left - b.left);
-    for (const [i, pin] of pins.entries()) {
-      expect(pin.size).toBeGreaterThanOrEqual(24);
-      if (i) expect(pin.left).toBeGreaterThan(pins[i - 1].left + pins[i - 1].size);
+describe("timeline geometry", () => {
+  it("preserves exact starts and elapsed widths regardless of density or lane", () => {
+    const clips = [.001, .8, 1, 4.25, 12, 45.99, 46, 70, 1400].map((width, i) =>
+      ({ x: 94 + i * .95, width, lane: i % 2 }));
+    for (const [i, item] of layoutPins(clips).entries()) {
+      expect(item.left).toBe(clips[i].x);
+      expect(item.size).toBe(clips[i].width);
+      expect(item.compact).toBe(item.width < CLIP_TICK_MIN_WIDTH_PX);
     }
   });
-  it("keeps markers on the track between duration clips and either edge", () => {
-    const items = layoutPins([[85, 0], [106, 55], [164, 3], [183, 48], [278, 1]]
-      .map(([x, width]) => ({ x, width, lane: 0 })), 280);
-    for (const [i, item] of items.entries()) {
-      expect(item.left).toBeGreaterThanOrEqual(TIMELINE_LABEL_WIDTH);
-      expect(item.left + item.size).toBeLessThanOrEqual(items[i + 1]?.left ?? 280);
-    }
+
+  it("centres stills without moving adjacent videos or changing virtual slices", () => {
+    const video = { x: 125, width: .3 };
+    const [photo, duration] = layoutPins([{ x: 124, width: 0 }, video]);
+    expect(photo.left + photo.size / 2).toBe(photo.x);
+    expect(duration).toEqual(layoutPins([video])[0]);
+  });
+
+  it("groups dense hits by lane and avoids the neighbouring photo", () => {
+    const pins = [
+      { left: 100, size: 32, lane: 0 }, { left: 135, size: .5, lane: 0 },
+      { left: 136, size: 2, lane: 0 }, { left: 135, size: .3, lane: 1 },
+    ];
+    const targets = smallTargets(pins);
+    expect(targets).toHaveLength(2);
+    expect(targets[0].pins).toEqual(pins.slice(1, 3));
+    expect(targets[0].left).toBeGreaterThanOrEqual(132);
+    expect(targets[0].width).toBeGreaterThanOrEqual(24);
+    expect(targets[1].width).toBe(24);
   });
 });

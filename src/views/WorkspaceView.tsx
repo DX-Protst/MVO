@@ -50,7 +50,7 @@ export function WorkspaceView() {
     if (!snapshot) return;
     document.title = `${snapshot.workspace.name} · MVO`;
     return () => {
-      document.title = "MVO · 视频素材整理";
+      document.title = "MVO · Multiple Video Organizer";
     };
   }, [snapshot]);
 
