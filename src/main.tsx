@@ -1,4 +1,3 @@
-import "@fontsource-variable/plus-jakarta-sans/index.css";
 import "./styles.css";
 
 import { createRoot } from "react-dom/client";

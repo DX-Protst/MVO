@@ -2,6 +2,7 @@ import * as Popover from "@radix-ui/react-popover";
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
   Clock3,
   Copy,
   ExternalLink,
@@ -186,7 +187,6 @@ function ProjectOverview() {
   return (
     <div className="inspector-body">
       <div className="overview-intro">
-        <p className="eyebrow eyebrow-tight">工作区概览</p>
         <h3>{snapshot.workspace.name}</h3>
         <p className="overview-path">{snapshot.workspace.path}</p>
         <p className="overview-scan-time">
@@ -225,38 +225,31 @@ function ProjectOverview() {
           </span>
         </div>
       ) : null}
-      <div className="inspector-hint-card">
-        <div className="hint-card-icon" aria-hidden="true">
-          <MousePointerClick size={18} />
-        </div>
-        <div>
-          <h4>选择一个素材</h4>
-          <p>
-            单击选择；按住 Ctrl / ⌘ 点击多选，按住 Shift 点击可连续选择。也可以使用工具栏的“全选当前结果”批量打标签。
-          </p>
-        </div>
-      </div>
-      <div className="inspector-hint-card">
-        <div className="hint-card-icon" aria-hidden="true">
-          <Tags size={18} />
-        </div>
-        <div>
-          <h4>标签只属于项目</h4>
-          <p>
-            标签和缩略图记录在项目的隐藏数据目录中，不会写回原始文件，也不会改变文件名。
-          </p>
-        </div>
-      </div>
-      <div className="inspector-hint-card">
-        <div className="hint-card-icon" aria-hidden="true">
-          <ShieldCheck size={18} />
-        </div>
-        <div>
-          <h4>素材保持原样</h4>
-          <p>
-            软件不会移动、转码或删除原始素材。需要打开时，会把文件交给系统默认应用。
-          </p>
-        </div>
+      <div className="overview-help">
+        <details open>
+          <summary>
+            <MousePointerClick size={16} aria-hidden="true" />
+            选择一个素材
+            <ChevronDown size={14} aria-hidden="true" />
+          </summary>
+          <p>单击选择；按住 Ctrl / ⌘ 点击多选，按住 Shift 点击可连续选择。也可以使用工具栏的“全选当前结果”批量打标签。</p>
+        </details>
+        <details>
+          <summary>
+            <Tags size={16} aria-hidden="true" />
+            标签只属于项目
+            <ChevronDown size={14} aria-hidden="true" />
+          </summary>
+          <p>标签和缩略图记录在项目的隐藏数据目录中，不会写回原始文件，也不会改变文件名。</p>
+        </details>
+        <details>
+          <summary>
+            <ShieldCheck size={16} aria-hidden="true" />
+            素材保持原样
+            <ChevronDown size={14} aria-hidden="true" />
+          </summary>
+          <p>软件不会移动、转码或删除原始素材。需要打开时，会把文件交给系统默认应用。</p>
+        </details>
       </div>
     </div>
   );

@@ -19,20 +19,18 @@ differ:
 
 - Use the semantic variables in `src/styles.css`. Light and dark are both
   supported and default follows the operating system.
-- Keep the generated flat character: surfaces are separated by borders and
-  subtle surface steps. Do not add decorative gradients, glass effects, or
-  large elevation shadows. Shadows are limited to menus, dialogs and drawers.
-- Teal = active/filtered/info. Orange = primary action and selected timeline
-  clip outline. Never rely on either colour alone; every state also has text or
-  an icon.
+- Keep media and text crisp. The floating toolbar, button faces, menus and
+  time controls sample the live backdrop in WebView2. Segmented controls use
+  the shared WebGL2 lens. Preserve a readable solid fallback.
+- Use blue, labels and icons for actions and selection. Respect reduced motion
+  and transparency preferences.
 - Tag colours come from user data and are applied only to dots, thin borders
   and low-percentage tints; text always stays on a contrast-checked semantic
   colour.
 
 ## Typography
 
-- UI font: Plus Jakarta Sans for Latin/digits (self-hosted) with the local CJK
-  system fallback; no Google Fonts request at runtime.
+- Use the system typography and local fallbacks from the master.
 - Use tabular numerals for timecodes, duration, counts and timeline ticks.
 - Do not use display-size headings inside the dense workspace: section titles
   are 11–19px and asset names 12.5–15px. Very small durations on thumbnail

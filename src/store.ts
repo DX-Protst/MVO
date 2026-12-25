@@ -81,7 +81,7 @@ function storedTimelineHeight(): number {
   if (typeof window === "undefined") return 236;
   const stored = Number(window.localStorage.getItem("jingxu.timeline-height"));
   if (Number.isFinite(stored) && stored >= 170 && stored <= 520) return stored;
-  return window.innerHeight < 780 ? 204 : 236;
+  return window.innerHeight < 780 ? 232 : 288;
 }
 
 let toastCounter = 0;

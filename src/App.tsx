@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 
+import { useControlMotion } from "./components/useControlMotion";
+import { GlassFilters } from "./components/GlassFilters";
 import { Toaster } from "./components/Primitives";
 import { AiAnalyzeDialog } from "./components/AiAnalyzeDialog";
 import { AiSettingsDialog } from "./components/AiSettingsDialog";
@@ -38,6 +40,7 @@ export default function App() {
   const autoUpdateCheck = useAppStore((state) => state.autoUpdateCheck);
   const booting = useAppStore((state) => state.booting);
   useThemeEffect();
+  useControlMotion();
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -101,6 +104,7 @@ export default function App() {
 
   return (
     <div className="app-root">
+      <GlassFilters />
       {view === "home" ? <HomeView /> : <WorkspaceView />}
       <Toaster />
       <SettingsDialog />

@@ -74,7 +74,8 @@ await page.waitForTimeout(120);
 const afterRight = await scrollLeft();
 expect(afterRight).toBeGreaterThan(beforePan + 200);
 await page.getByRole("button", { name: "向左平移时间轴" }).click();
-await page.waitForTimeout(120);
+// Wait for the interruptible pan to settle before testing the final position.
+await expect.poll(async () => Math.abs(await scrollLeft() - beforePan)).toBeLessThan(2);
 const afterLeft = await scrollLeft();
 expect(Math.abs(afterLeft - beforePan)).toBeLessThan(2);
 console.log("pan buttons:", { beforePan, afterRight, afterLeft });
