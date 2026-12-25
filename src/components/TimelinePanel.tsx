@@ -316,22 +316,35 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
         const center = pointer ?? (TIMELINE_LABEL_WIDTH + viewWidth) / 2;
         let x = center;
         let best = Infinity;
-        // Prefer an on-screen selection, then the nearest visible clip.
-        // Wheel zoom follows the cursor, snapping only on sub-pixel targets.
-        for (const { asset, x: start, width, lane } of visibleClips) {
-          if (pointer !== null && asset.id !== hit) continue;
-          const top = RULER_HEIGHT + timelineRowTop(lane) - element.scrollTop;
-          if (top + TIMELINE_ROW_HEIGHT <= RULER_HEIGHT || top >= element.clientHeight) continue;
+        // A single asset selected in the media browser can be on a lane
+        // below the fold. Keep its horizontal anchor even when that lane
+        // is virtualized. Never jump across time to an off-screen selection.
+        const selected = pointer === null && selectedSet.size === 1
+          ? eligible.find(asset => selectedSet.has(asset.id) && visibleIds.has(asset.id))
+          : undefined;
+        const consider = (asset: Asset, start: number, width: number) => {
           const left = start - element.scrollLeft;
           const low = Math.max(left, TIMELINE_LABEL_WIDTH + 2);
           const high = Math.min(left + width, viewWidth - 2);
-          if (high < low) continue;
+          if (high < low) return;
           const midpoint = pointer !== null && width >= 8 && pointer >= low && pointer <= high
             ? pointer : (low + high) / 2;
           const distance = Math.abs(midpoint - center) - (selectedSet.has(asset.id) ? viewWidth : 0);
           if (distance < best) {
             best = distance;
             x = midpoint;
+          }
+        };
+        if (selected && selected.captureTimeMs !== null) {
+          consider(selected, origin + (selected.captureTimeMs - domain.startMs) / msPerPixel,
+            selected.mediaType === "photo" ? 0 : (selected.durationMs ?? 0) / msPerPixel);
+        }
+        if (best === Infinity) {
+          for (const { asset, x: start, width, lane } of visibleClips) {
+            if (pointer !== null && asset.id !== hit) continue;
+            const top = RULER_HEIGHT + timelineRowTop(lane) - element.scrollTop;
+            if (top + TIMELINE_ROW_HEIGHT <= RULER_HEIGHT || top >= element.clientHeight) continue;
+            consider(asset, start, width);
           }
         }
         anchor.current = { offsetMs: (element.scrollLeft + x - origin) * msPerPixel, x, pointer };
@@ -352,7 +365,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
         apply(1);
       } else run("zoom", bounded, apply);
     },
-    [baseMsPerPixel, cancel, domain, effectiveZoom, maxZoom, msPerPixel, run, selectedSet, viewWidth, visibleClips],
+    [baseMsPerPixel, cancel, domain, effectiveZoom, eligible, maxZoom, msPerPixel, run, selectedSet, viewWidth, visibleClips, visibleIds],
   );
 
   useLayoutEffect(() => {

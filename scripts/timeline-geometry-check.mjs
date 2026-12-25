@@ -1,8 +1,8 @@
 import { chromium, expect } from "@playwright/test";
 
 const browser = await chromium.launch({ channel: "chrome" });
-try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 920 } });
+async function verify(viewport) {
+  const page = await browser.newPage({ viewport });
   const errors = [];
   page.on("pageerror", err => errors.push(err.message));
   await page.goto("http://127.0.0.1:1420/", { waitUntil: "networkidle" });
@@ -44,9 +44,12 @@ try {
       }
     }
     check();
-    const initial = clips().filter(el => el.matches(".media-video"));
+    const initial = clips().filter(el => el.matches(".media-video"))
+      .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+    const lowest = initial.reduce((a, b) =>
+      a.getBoundingClientRect().top > b.getBoundingClientRect().top ? a : b);
     // A fast sweep with multiple reversals at either edge and in the middle.
-    for (const el of [initial[0], initial[12], initial.at(-1)]) {
+    for (const el of [initial[0], initial[Math.floor(initial.length / 2)], initial.at(-1), lowest]) {
       const id = el.dataset.assetId;
       store.getState().selectFromTimeline(id);
       await frame();
@@ -78,7 +81,7 @@ try {
     return { maxDrift, maxStartError, maxWidthError, rendered, compact, samples, wheelError,
       reversals, movingFrames: new Set(wheelFrames).size };
   });
-  console.log(result);
+  console.log(viewport, result);
   expect(result.reversals).toBe(0);
   expect(result.movingFrames).toBeGreaterThan(10);
   expect(result.maxDrift).toBeLessThan(1.6);
@@ -88,6 +91,11 @@ try {
   expect(result.compact).toBeGreaterThan(0);
   expect(result.rendered).toBeGreaterThan(0);
   expect(errors).toEqual([]);
+  await page.close();
+}
+try {
+  await verify({ width: 1440, height: 920 });
+  await verify({ width: 1024, height: 720 });
 } finally {
   await browser.close();
 }
