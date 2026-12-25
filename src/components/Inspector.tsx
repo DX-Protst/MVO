@@ -734,10 +734,8 @@ export function Inspector() {
   const selectedIds = useAppStore((state) => state.selectedIds);
   const inspectorOpen = useAppStore((state) => state.inspectorOpen);
   const closeInspector = useAppStore((state) => state.closeInspector);
-  const selected = useMemo(
-    () => splitSelected(selectedIds, snapshot?.assets ?? []),
-    [selectedIds, snapshot?.assets],
-  );
+  const byId = useMemo(() => new Map(snapshot?.assets.map(asset => [asset.id, asset])), [snapshot?.assets]);
+  const selected = useMemo(() => splitSelected(selectedIds, byId), [selectedIds, byId]);
   const heading =
     selected.length === 0
       ? "项目概览"

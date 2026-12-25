@@ -8,6 +8,33 @@ try {
   const button = name => page.getByRole("button", { name, exact: true });
   const wait = ms => page.waitForTimeout(ms);
   const change = locale => page.evaluate(l => window.__JINGXU_STORE__.getState().setLanguage(l), locale);
+  // Zero specularConstant makes Chromium flash a dark disc for a few
+  // frames, even though both end states are correct. Observe the whole exit.
+  async function checkRelease(selector) {
+    for (const item of await page.locator(selector).all()) {
+      await item.hover();
+      await expect(item).toHaveAttribute("data-optic", "control");
+      await expect.poll(() => item.evaluate(el => Number(el.style.getPropertyValue("--touch-light"))))
+        .toBeGreaterThan(.5);
+      const samples = await item.evaluateHandle(el => {
+        const id = el.style.getPropertyValue("--optic").match(/optic-\d+/)[0];
+        const light = document.querySelector("#" + id + " feSpecularLighting");
+        const values = [];
+        const observer = new MutationObserver(() => values.push(Number(light.getAttribute("specularConstant"))));
+        observer.observe(light, { attributes: true, attributeFilter: ["specularConstant"] });
+        return { values, observer };
+      });
+      await page.mouse.move(620, 110);
+      await expect(item).not.toHaveAttribute("data-tactile");
+      const values = await samples.evaluate(({ values, observer }) => {
+        observer.disconnect();
+        return values;
+      });
+      await samples.dispose();
+      expect(values.length).toBeGreaterThan(0);
+      expect(Math.min(...values)).toBeGreaterThan(0);
+    }
+  }
   async function checkEnglish() {
     await change("en-US");
     const dialog = page.getByRole("dialog").last();
@@ -34,6 +61,7 @@ try {
     await expect(group).not.toHaveAttribute("data-glass-moving");
   }
   await page.goto("http://127.0.0.1:1420/", { waitUntil: "networkidle" });
+  await checkRelease(".home-header-actions button");
   await button("连接远程工作区").click();
   await dragModes();
   await checkEnglish();
@@ -50,6 +78,12 @@ try {
   await checkEnglish();
   await page.reload({ waitUntil: "networkidle" });
   await page.locator(".recent-main").first().click();
+  await checkRelease(".topbar-actions button");
+  await expect(page.locator("[data-rasterized] > .pane-glass")).toHaveCount(2);
+  await page.setViewportSize({ width: 1150, height: 800 });
+  await expect(page.locator(".inspector-pane")).not.toHaveAttribute("data-rasterized");
+  await page.setViewportSize({ width: 1440, height: 920 });
+  await expect(page.locator("[data-rasterized] > .pane-glass")).toHaveCount(2);
   for (const row of [page.locator(".tag-group-heading").first(), page.locator(".tag-row").first()]) {
     await row.locator("button").first().hover();
     await expect(row).toHaveCSS("backdrop-filter", /optic-/);

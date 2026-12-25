@@ -6648,8 +6648,25 @@ a {
     background: color-mix(in srgb, var(--surface) var(--tint, 65%), transparent);
     backdrop-filter: saturate(125%) blur(1.15px) var(--optic);
   }
+  .pane-glass {
+    display: none;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -2;
+    pointer-events: none;
+  }
+  [data-optic="pane"][data-rasterized] > .pane-glass { display: block; }
+  [data-optic="pane"][data-rasterized]::before { backdrop-filter: none; }
   [data-optic="control"][data-optic] {
     backdrop-filter: saturate(126%) blur(1px) var(--optic);
+  }
+  /* Fade the transient lens into the toolbar before removing it. A nested
+     backdrop still changes saturation even after its ray depth reaches zero. */
+  :is(.home-header-actions, .topbar-actions) button[data-optic="control"]:is(.icon-button:not(.is-active), .button-ghost) {
+    backdrop-filter: saturate(126%) blur(1px) var(--optic)
+      opacity(min(1, calc(var(--touch-light, 0) * 2)));
   }
   :is(.tag-row, .tag-group-heading, .filter-row):not(.is-active,.filter-row-type)[data-optic] {
     backdrop-filter: saturate(calc(100% + var(--touch-light, 0) * 45%))

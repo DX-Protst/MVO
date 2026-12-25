@@ -12,18 +12,18 @@ function control(target: EventTarget | null) {
   // The row and its actions share one optical boundary and one spring.
   // The segmented lens already handles the entire gesture, including drags.
   if (!el || el.matches(':disabled, [aria-disabled="true"], [data-disabled], [data-glass-host] > button')) return;
+  // These surfaces are driven by the home shader or the timeline. They
+  // consume neither a delegated transform nor an individual SVG light.
+  if (el.matches("[data-lens], .timeline-lanes button, .asset-card-main, .recent-main")) return;
   return el.closest<HTMLElement>(".tag-row, .tag-group-heading") ?? el;
 }
 
 function feedback(el: HTMLElement) {
   const { width, height } = el.getBoundingClientRect();
-  // Keep wide rows and media near their layout bounds. Home glass scales in
-  // sync with the shader, and timeline hits must keep their time coordinates.
-  const fixed = el.matches("[data-lens], .timeline-lanes button, .asset-card-main, .recent-main");
-  const weight = fixed ? 0 : Math.min(1, 50 / Math.max(1, width, height));
-  el.dataset.tactile = weight ? "spring" : "light";
+  const weight = Math.min(1, 50 / Math.max(1, width, height));
+  el.dataset.tactile = "spring";
   return { hover: still(), press: still(), weight, held: false, over: false,
-    started: -Infinity, x: .5, y: .5 };
+    started: -Infinity, x: .5, y: .5, pointer: undefined as PointerEvent | undefined };
 }
 
 const cssKeys = ["--touch-scale", "--touch-light"];
@@ -53,6 +53,14 @@ export function useControlMotion() {
       frame = 0;
       const dt = Math.max(.001, Math.min(.04, (time - last) / 1000));
       last = time;
+      // Read all contact positions before applying any style changes.
+      for (const [el, state] of states) {
+        if (!state.pointer) continue;
+        const box = el.getBoundingClientRect();
+        state.x = box.width ? (state.pointer.clientX - box.left) / box.width : .5;
+        state.y = box.height ? (state.pointer.clientY - box.top) / box.height : .5;
+        state.pointer = undefined;
+      }
       for (const [el, state] of states) {
         const { hover, press, weight, started } = state;
         const age = Math.max(0, time - started);
@@ -96,10 +104,9 @@ export function useControlMotion() {
       return state;
     }
     function point(el: HTMLElement, event?: PointerEvent) {
-      const box = el.getBoundingClientRect();
       const state = get(el);
-      state.x = event && box.width ? (event.clientX - box.left) / box.width : .5;
-      state.y = event && box.height ? (event.clientY - box.top) / box.height : .5;
+      state.pointer = event;
+      if (!event) state.x = state.y = .5;
     }
     function press(el: HTMLElement, event?: PointerEvent) {
       const state = get(el);

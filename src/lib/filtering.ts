@@ -36,11 +36,9 @@ export function filterAssets(assets: Asset[], filters: AssetFilters): Asset[] {
   });
 }
 
+const nameOrder = new Intl.Collator("zh-Hans-CN", { numeric: true, sensitivity: "base" });
 function compareName(a: Asset, b: Asset): number {
-  const byName = a.name.localeCompare(b.name, "zh-Hans-CN", {
-    numeric: true,
-    sensitivity: "base",
-  });
+  const byName = nameOrder.compare(a.name, b.name);
   return byName !== 0 ? byName : a.relativePath.localeCompare(b.relativePath);
 }
 
@@ -111,9 +109,8 @@ export function tagsById(tags: Tag[]): Map<string, Tag> {
 
 export function splitSelected(
   selectedIds: string[],
-  assets: Asset[],
+  byId: ReadonlyMap<string, Asset>,
 ): Asset[] {
-  const byId = new Map(assets.map((asset) => [asset.id, asset]));
   return selectedIds
     .map((id) => byId.get(id))
     .filter((asset): asset is Asset => Boolean(asset));

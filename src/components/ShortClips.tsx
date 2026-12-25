@@ -1,5 +1,5 @@
 import * as Popover from "@radix-ui/react-popover";
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import type { Asset } from "../types";
 import { formatDateTimeSeconds, formatDuration } from "../lib/format";
 import { timelineRowTop } from "../lib/timelineMath";
@@ -22,11 +22,26 @@ interface ShortClipsProps {
   hide: () => void;
 }
 
+// Do not format dates or build thousands of hidden buttons on every
+// zoom frame. Radix only mounts the menu contents when opened.
+function ClipChoices({ pins, choose, selected }: Pick<ShortClipsProps, "pins" | "choose" | "selected">) {
+  return pins.map(({ asset }) => (
+    <Popover.Close asChild key={asset.id}>
+      <button type="button" aria-pressed={selected.has(asset.id)}
+        onClick={e => choose(asset.id, e.ctrlKey || e.metaKey)}>
+        <span data-no-translate="">{asset.name}</span>
+        <small>{formatDateTimeSeconds(asset.captureTimeMs)} · {formatDuration(asset.durationMs)}</small>
+      </button>
+    </Popover.Close>
+  ));
+}
+
 // At overview scale a click can cover several recordings. Their ink remains
 // exactly on the time axis. Only the invisible input target spans the group.
-export function ShortClips(props: ShortClipsProps) {
+export const ShortClips = memo(function ShortClips(props: ShortClipsProps) {
   const [expanded, setExpanded] = useState<string | null>(null);
-  return smallTargets(props.pins).map(({ pins, left, width }) => {
+  const targets = useMemo(() => smallTargets(props.pins), [props.pins]);
+  return targets.map(({ pins, left, width }) => {
     const first = pins[0];
     const id = first.asset.id;
     const single = pins.length === 1;
@@ -93,18 +108,10 @@ export function ShortClips(props: ShortClipsProps) {
         <Popover.Portal>
           <Popover.Content side="top" sideOffset={8} collisionPadding={12}
             className="popover-content timeline-choices" aria-label={label}>
-            {pins.map(({ asset }) => (
-              <Popover.Close asChild key={asset.id}>
-                <button type="button" aria-pressed={props.selected.has(asset.id)}
-                  onClick={e => props.choose(asset.id, e.ctrlKey || e.metaKey)}>
-                  <span data-no-translate="">{asset.name}</span>
-                  <small>{formatDateTimeSeconds(asset.captureTimeMs)} · {formatDuration(asset.durationMs)}</small>
-                </button>
-              </Popover.Close>
-            ))}
+            <ClipChoices pins={pins} choose={props.choose} selected={props.selected} />
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
     );
   });
-}
+});

@@ -24,6 +24,8 @@ import {
   X,
 } from "lucide-react";
 import {
+  memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -128,7 +130,7 @@ interface AssetCardProps {
   onDragStartAsset: (asset: Asset, event: DragEvent<HTMLButtonElement>) => void;
 }
 
-function AssetCard({
+const AssetCard = memo(function AssetCard({
   asset,
   index,
   selected,
@@ -211,9 +213,9 @@ function AssetCard({
       </button>
     </article>
   );
-}
+});
 
-function AssetListRow({
+const AssetListRow = memo(function AssetListRow({
   asset,
   index,
   selected,
@@ -303,7 +305,7 @@ function AssetListRow({
       </button>
     </div>
   );
-}
+});
 
 function ScanEmptyState() {
   const scan = useAppStore((state) => state.scan);
@@ -581,7 +583,7 @@ function SortMenu() {
   );
 }
 
-export function AssetBrowser({ assets }: AssetBrowserProps) {
+export const AssetBrowser = memo(function AssetBrowser({ assets }: AssetBrowserProps) {
   const snapshot = useAppStore((state) => state.snapshot);
   const filters = useAppStore((state) => state.filters);
   const sortDirection = useAppStore((state) => state.sortDirection);
@@ -668,7 +670,7 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
     virtualizer.scrollToIndex(targetIndex, { align: "center" });
   }, [scrollRequest, assets, viewMode, columns, virtualizer]);
 
-  const handleClick = (asset: Asset, index: number, event: MouseEvent) => {
+  const handleClick = useCallback((asset: Asset, index: number, event: MouseEvent) => {
     if (event.shiftKey && selectionAnchorId) {
       const anchorIndex = assets.findIndex((item) => item.id === selectionAnchorId);
       if (anchorIndex >= 0) {
@@ -686,9 +688,9 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
       return;
     }
     selectOnly(asset.id);
-  };
+  }, [assets, selectionAnchorId, setSelection, toggleSelection, selectOnly]);
 
-  const beginAssetDrag = (
+  const beginAssetDrag = useCallback((
     asset: Asset,
     event: DragEvent<HTMLButtonElement>,
   ) => {
@@ -703,7 +705,7 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
     void startAssetFileDrag(ids).catch((error) => {
       pushToast("error", getErrorMessage(error));
     });
-  };
+  }, [selectedSet, selectedIds, pushToast]);
 
   const copySelection = async () => {
     if (copying) return;
@@ -715,8 +717,8 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
     }
   };
 
-  const allVisibleSelected =
-    assets.length > 0 && assets.every((asset) => selectedSet.has(asset.id));
+  const allVisibleSelected = useMemo(() =>
+    assets.length > 0 && assets.every((asset) => selectedSet.has(asset.id)), [assets, selectedSet]);
   const toggleSelectAll = () => {
     if (allVisibleSelected) clearSelection();
     else selectAll(assets.map((asset) => asset.id));
@@ -908,7 +910,7 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
                         onClick={handleClick}
                         onToggle={toggleSelection}
                         onOpen={openAsset}
-                        onFavorite={(assetId) => void toggleAssetFavorite(assetId)}
+                        onFavorite={toggleAssetFavorite}
                         onDragStartAsset={beginAssetDrag}
                       />
                     ))}
@@ -955,7 +957,7 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
                       onClick={handleClick}
                       onToggle={toggleSelection}
                       onOpen={openAsset}
-                      onFavorite={(assetId) => void toggleAssetFavorite(assetId)}
+                      onFavorite={toggleAssetFavorite}
                       onDragStartAsset={beginAssetDrag}
                     />
                   </div>
@@ -967,4 +969,4 @@ export function AssetBrowser({ assets }: AssetBrowserProps) {
       )}
     </section>
   );
-}
+});

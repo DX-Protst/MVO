@@ -10,6 +10,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -53,6 +54,7 @@ import type { Asset } from "../types";
 import { TagPill } from "./Primitives";
 import { Thumbnail } from "./Thumbnail";
 import { ShortClips } from "./ShortClips";
+import { clipsInWindow, indexTimeline } from "../lib/timelineIndex";
 import { layoutPins, MIN_TARGET } from "../lib/timelinePins";
 import { TimelineReadout } from "./TimelineReadout";
 import { TimelineMedia } from "./TimelineMedia";
@@ -66,7 +68,7 @@ interface TimelinePanelProps {
   visibleIds: Set<string>;
 }
 
-export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
+export const TimelinePanel = memo(function TimelinePanel({ visibleIds }: TimelinePanelProps) {
   const snapshot = useAppStore((state) => state.snapshot);
   const remoteClientSnapshot = useRemoteStore((state) => state.client.snapshot);
   const remoteClientHost = useRemoteStore(
@@ -148,11 +150,13 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
       ),
     [snapshot, remoteClientSnapshot, remoteClientHost, remoteServerPeers],
   );
-  const assets = useMemo(
-    () => [...(snapshot?.assets ?? []), ...remoteOverlay.assets],
-    [snapshot?.assets, remoteOverlay.assets],
-  );
-  const eligible = useMemo(() => assets.filter(timelineEligible), [assets]);
+  const eligible = useMemo(() => {
+    const items = snapshot?.assets.filter(timelineEligible) ?? [];
+    for (const asset of remoteOverlay.assets) if (timelineEligible(asset)) items.push(asset);
+    return items;
+  }, [snapshot?.assets, remoteOverlay.assets]);
+  const clipIndex = useMemo(() => indexTimeline(eligible, visibleIds), [eligible, visibleIds]);
+  const eligibleById = useMemo(() => new Map(eligible.map(asset => [asset.id, asset])), [eligible]);
   const domain = useMemo(() => timelineDomain(eligible), [eligible]);
   const tagMap = useMemo(
     () => makeTagsById([...(snapshot?.tags ?? []), ...remoteOverlay.tags]),
@@ -241,31 +245,14 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
     );
     const horizontalStart = scroll.left - 180;
     const horizontalEnd = scroll.left + Math.max(viewport.width, 400) + 180;
-    const result: {
-      asset: Asset;
-      x: number;
-      width: number;
-      lane: number;
-      viewStart: number;
-      viewEnd: number;
-    }[] = [];
-    for (const asset of eligible) {
-      if ((!asset.remote && !visibleIds.has(asset.id)) || asset.laneIndex === null) continue;
-      const lane = asset.laneIndex;
-      if (lane < startIndex || lane > endIndex) continue;
-      const start = asset.captureTimeMs as number;
-      const x =
-        TIMELINE_LABEL_WIDTH +
-        TIMELINE_EDGE_PADDING_PX +
-        (start - domain.startMs) / msPerPixel;
-      const width = asset.mediaType === "photo" ? 0 : (asset.durationMs as number) / msPerPixel;
-      const hitStart = asset.mediaType === "photo" ? x - 16 : x;
-      const hitEnd = asset.mediaType === "photo" ? x + 16 : x + width;
-      if (hitEnd < horizontalStart || hitStart > horizontalEnd) continue;
-      result.push({ asset, x, width, lane, viewStart: horizontalStart, viewEnd: horizontalEnd });
-    }
-    return layoutPins(result);
-  }, [domain, eligible, laneCount, msPerPixel, scroll, viewport, visibleIds]);
+    return layoutPins(clipsInWindow(clipIndex, {
+      firstLane: startIndex, lastLane: endIndex,
+      origin: TIMELINE_LABEL_WIDTH + TIMELINE_EDGE_PADDING_PX,
+      startMs: domain.startMs, msPerPixel, viewStart: horizontalStart, viewEnd: horizontalEnd,
+    }));
+  }, [clipIndex, domain, laneCount, msPerPixel, scroll, viewport]);
+
+  const localClips = useMemo(() => visibleClips.filter(pin => !pin.asset.remote), [visibleClips]);
 
   const visibleLaneIndices = useMemo(() => {
     if (laneCount === 0) return [];
@@ -319,8 +306,8 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
         // A single asset selected in the media browser can be on a lane
         // below the fold. Keep its horizontal anchor even when that lane
         // is virtualized. Never jump across time to an off-screen selection.
-        const selected = pointer === null && selectedSet.size === 1
-          ? eligible.find(asset => selectedSet.has(asset.id) && visibleIds.has(asset.id))
+        const selected = pointer === null && selectedSet.size === 1 && visibleIds.has(selectedIds[0])
+          ? eligibleById.get(selectedIds[0])
           : undefined;
         const consider = (asset: Asset, start: number, width: number) => {
           const left = start - element.scrollLeft;
@@ -365,7 +352,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
         apply(1);
       } else run("zoom", bounded, apply);
     },
-    [baseMsPerPixel, cancel, domain, effectiveZoom, eligible, maxZoom, msPerPixel, run, selectedSet, viewWidth, visibleClips, visibleIds],
+    [baseMsPerPixel, cancel, domain, effectiveZoom, eligibleById, selectedIds, maxZoom, msPerPixel, run, selectedSet, viewWidth, visibleClips, visibleIds],
   );
 
   useLayoutEffect(() => {
@@ -614,7 +601,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
     panByPixels((event.key === "ArrowLeft" ? -1 : 1) * step);
   };
 
-  const showPreviewAt = (asset: Asset, clientX: number, clientY: number) => {
+  const showPreviewAt = useCallback((asset: Asset, clientX: number, clientY: number) => {
     if (marqueeRef.current || panStateRef.current) return;
     setRemotePreview(null);
     const width = 292;
@@ -629,7 +616,13 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
         ? Math.max(margin, clientY - height - 18)
         : Math.min(window.innerHeight - height - margin, clientY + 18);
     setPreview({ assetId: asset.id, left, top });
-  };
+  }, []);
+  const hidePreview = useCallback(() => setPreview(null), []);
+  const chooseClip = useCallback((id: string, toggle: boolean) => {
+    if (Date.now() < suppressSelectUntilRef.current) return;
+    if (toggle) toggleSelection(id);
+    else selectFromTimeline(id);
+  }, [toggleSelection, selectFromTimeline]);
 
   const showRemotePreviewAt = (asset: Asset, clientX: number, clientY: number) => {
     if (!asset.remote) return;
@@ -762,9 +755,9 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
   };
 
   const allClipsExist = eligible.length > 0;
-  const noVisibleClips = allClipsExist && eligible.every((asset) => !asset.remote && !visibleIds.has(asset.id));
+  const noVisibleClips = allClipsExist && clipIndex.size === 0;
   const previewAsset = preview
-    ? assets.find((asset) => asset.id === preview.assetId) ?? null
+    ? eligibleById.get(preview.assetId) ?? null
     : null;
   const cursor = previewAsset?.captureTimeMs != null && domain
     ? TIMELINE_LABEL_WIDTH + TIMELINE_EDGE_PADDING_PX + (previewAsset.captureTimeMs - domain.startMs) / msPerPixel
@@ -776,7 +769,7 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
       })
     : [];
   const remotePreviewAsset = remotePreview
-    ? assets.find((asset) => asset.id === remotePreview.assetId && asset.remote) ?? null
+    ? eligibleById.get(remotePreview.assetId) ?? null
     : null;
   const remotePreviewTags = remotePreviewAsset
     ? remotePreviewAsset.tagIds.flatMap((tagId) => {
@@ -1079,17 +1072,13 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
                   <span className="timeline-cursor" aria-hidden="true" style={{ left: cursor }} />
                 )}
                 <ShortClips
-                  pins={visibleClips.filter(pin => !pin.asset.remote)}
+                  pins={localClips}
                   selected={selectedSet}
                   marked={marquee?.hits}
                   preview={showPreviewAt}
-                  hide={() => setPreview(null)}
-                  open={id => void openAsset(id)}
-                  choose={(id, toggle) => {
-                    if (Date.now() < suppressSelectUntilRef.current) return;
-                    if (toggle) toggleSelection(id);
-                    else selectFromTimeline(id);
-                  }}
+                  hide={hidePreview}
+                  open={openAsset}
+                  choose={chooseClip}
                 />
                 {visibleClips.map(({ asset, x, width, lane, viewStart, viewEnd, left, size, compact }) => {
                   if (!asset.remote && size < MIN_TARGET) return null;
@@ -1355,4 +1344,4 @@ export function TimelinePanel({ visibleIds }: TimelinePanelProps) {
         : null}
     </div>
   );
-}
+});

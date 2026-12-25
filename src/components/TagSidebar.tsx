@@ -74,22 +74,16 @@ export function TagSidebar() {
 
   const assets = snapshot?.assets ?? [];
   const counts = useMemo(() => tagCounts(assets), [assets]);
-  const untaggedCount = useMemo(
-    () => assets.filter((asset) => asset.tagIds.length === 0).length,
-    [assets],
-  );
-  const favoriteCount = useMemo(
-    () => assets.filter((asset) => asset.isFavorite).length,
-    [assets],
-  );
-  const typeCounts = useMemo(
-    () => ({
-      video: assets.filter((asset) => asset.mediaType === "video").length,
-      photo: assets.filter((asset) => asset.mediaType === "photo").length,
-      audio: assets.filter((asset) => asset.mediaType === "audio").length,
-    }),
-    [assets],
-  );
+  const { untaggedCount, favoriteCount, typeCounts } = useMemo(() => {
+    let untaggedCount = 0, favoriteCount = 0;
+    const typeCounts = { video: 0, photo: 0, audio: 0 };
+    for (const asset of assets) {
+      if (!asset.tagIds.length) untaggedCount++;
+      if (asset.isFavorite) favoriteCount++;
+      typeCounts[asset.mediaType]++;
+    }
+    return { untaggedCount, favoriteCount, typeCounts };
+  }, [assets]);
   if (!snapshot) return null;
   const grouped = snapshot.tagGroups.map((group) => ({
     group,

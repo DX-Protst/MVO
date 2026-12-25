@@ -28,17 +28,16 @@ function surface([width, height, radius, bevel]: number[]) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const data = ctx.createImageData(w, h);
-  for (let y = 0; y < h; y++) {
+  // The flat center and mirrored quadrants have identical normals, apart
+  // from the signs of their axes. Keep full resolution and clamped rounding.
+  const pixels = data.data;
+  const flat = new Uint32Array(Uint8Array.of(128, 128, 0, 255).buffer)[0];
+  new Uint32Array(pixels.buffer).fill(flat);
+  for (let y = 0; y < h / 2; y++) {
     const dy = (y + .5) / density - height / 2;
-    for (let x = 0; x < w; x++) {
+    const limit = (y + .5) / density < bevel ? w / 2 : Math.min(w / 2, (radius + bevel) * density);
+    for (let x = 0; x < limit; x++) {
       const dx = (x + .5) / density - width / 2;
-      // The flat interior has zero slope. Skip trigonometry on large panels.
-      if (Math.abs(dx) < width / 2 - radius - bevel && Math.abs(dy) < height / 2 - bevel) {
-        const i = (y * w + x) * 4;
-        data.data[i] = data.data[i + 1] = 128;
-        data.data[i + 3] = 255;
-        continue;
-      }
       const qx = Math.abs(dx) - width / 2 + radius;
       const qy = Math.abs(dy) - height / 2 + radius;
       const corner = Math.hypot(Math.max(qx, 0), Math.max(qy, 0));
@@ -50,9 +49,14 @@ function surface([width, height, radius, bevel]: number[]) {
       const bend = Math.asin(slope) - Math.asin(slope / 1.48);
       const shift = Math.tan(bend) * (.56 + .44 * z) * 180;
       const i = (y * w + x) * 4;
-      data.data[i] = 128 - Math.sign(dx) * nx * shift;
-      data.data[i + 1] = 128 - Math.sign(dy) * ny * shift;
-      data.data[i + 3] = 64 + 191 * z;
+      const j = i + (w - 1 - 2 * x) * 4;
+      const bottom = (h - 1 - 2 * y) * w * 4;
+      const sx = Math.sign(dx) * nx * shift, sy = Math.sign(dy) * ny * shift;
+      pixels[i] = pixels[i + bottom] = 128 - sx;
+      pixels[j] = pixels[j + bottom] = 128 + sx;
+      pixels[i + 1] = pixels[j + 1] = 128 - sy;
+      pixels[i + bottom + 1] = pixels[j + bottom + 1] = 128 + sy;
+      pixels[i + 3] = pixels[j + 3] = pixels[i + bottom + 3] = pixels[j + bottom + 3] = 64 + 191 * z;
     }
   }
   ctx.putImageData(data, 0, 0);
